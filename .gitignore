@@ -24,6 +24,10 @@
 .DS_Store
 *.pem
 
+# server log and pid (npm run restart)
+server.log
+.server.pid
+
 # debug
 npm-debug.log*
 yarn-debug.log*

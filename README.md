@@ -43,10 +43,12 @@ Owner browser ──→ Basecamp BFF ──→ modoocheck5-agent-api ──→ m
 cp .env.example .env.local   # 아래 두 값을 채워야 서버가 시작됩니다
 npm install
 npm run db:migrate
-npm run dev
+npm run restart   # production 빌드 후 운영 서버를 백그라운드로 실행
 ```
 
-- Basecamp: http://localhost (포트 80)
+- Basecamp: http://localhost:3000 (Next.js 기본 포트, 필요하면 `PORT` 환경변수로 변경)
+- 평소엔 운영(production) 모드로 띄우고, 코드를 고친 뒤에는 `npm run restart`로 다시 빌드해
+  반영합니다. 서버 로그는 프로젝트 루트의 `server.log`에 쓰입니다.
 - Agent API 주소: `.env.local`의 `BASECAMP_AGENT_API_BASE` (Basecamp가 서버 측에서만 호출)
 
 URL 값은 하드코딩하지 않습니다. 전달받은 Agent API 문서 `GET {docs 주소}/v1/docs`의 `services.env_bootstrap.values`에 현재 환경의 URL이 들어 있으므로, 그 값을 `.env.local`에 그대로 채웁니다. 문서를 내려받은 호스트가 곧 현재 환경이라 운영/개발 설정을 나눌 필요가 없습니다.
@@ -70,7 +72,8 @@ openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 
 | 명령 | 설명 |
 | --- | --- |
-| `npm run dev` | 개발 서버 (포트 80) |
+| `npm run restart` | production 빌드 → 기존 서버 종료 → 운영 서버 백그라운드 실행 (기본 실행 방법) |
+| `npm run dev` | 개발 서버 — 디버깅용. 평소 실행에는 쓰지 않음 |
 | `npm run db:generate` | 스키마 변경 후 migration 생성 |
 | `npm run db:migrate` | migration 적용 |
 | `npm run lint` | ESLint |
@@ -140,6 +143,7 @@ cd modoocheck-basecamp
 cp .env.example .env.local   # 위 "환경 변수" 표대로 값 채우기
 npm install
 npm run db:migrate
+npm run restart              # 운영 서버 실행
 codex                        # 프로젝트 폴더 안에서 실행
 ```
 
