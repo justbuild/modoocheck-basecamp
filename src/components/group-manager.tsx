@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { Users } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, Search, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { GroupActions } from "@/components/group-actions";
+import { GroupRowItem } from "@/components/group-row-item";
 import { OfficialStatusLine } from "@/components/official-status-line";
 import { RightSidePanel } from "@/components/right-side-panel";
 import { useOfficialRequest } from "@/components/use-official-request";
 import type { GroupRow } from "@/lib/official-catalog";
+
+// 그룹이 이 수를 넘으면 검색창을 보여준다.
+const SEARCH_THRESHOLD = 5;
 
 /**
  * 그룹관리 버튼 + 우측 패널. 패널 안에서 팝업 없이 그룹 추가·이름 변경·삭제를 한다.
@@ -19,7 +23,10 @@ export function GroupManagerButton({ groups }: { groups: GroupRow[] }) {
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}><Users />그룹관리</Button>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Users />그룹관리
+        {groups.length > 0 && <Badge variant="secondary" className="tabular-nums">{groups.length}</Badge>}
+      </Button>
       {open && (
         <RightSidePanel title="그룹 관리" onClose={() => setOpen(false)}>
           <GroupManager groups={groups} />
@@ -33,12 +40,26 @@ function GroupManager({ groups }: { groups: GroupRow[] }) {
   const { state, run, busy, reset } = useOfficialRequest();
   const [name, setName] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  const sorted = useMemo(
+    () => [...groups].sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    [groups],
+  );
+  const trimmedQuery = query.trim().toLowerCase();
+  const visible = trimmedQuery
+    ? sorted.filter((group) => group.name.toLowerCase().includes(trimmedQuery))
+    : sorted;
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
     setFormError(null);
-    if (!name.trim()) return setFormError("그룹 이름을 입력해 주세요.");
-    const status = await run("groups.create", { body: { name: name.trim() } });
+    const trimmed = name.trim();
+    if (!trimmed) return setFormError("그룹 이름을 입력해 주세요.");
+    if (groups.some((group) => group.name === trimmed)) {
+      return setFormError("같은 이름의 그룹이 이미 있습니다.");
+    }
+    const status = await run("groups.create", { body: { name: trimmed } });
     if (status === "EXECUTED") {
       setName("");
       reset();
@@ -55,29 +76,49 @@ function GroupManager({ groups }: { groups: GroupRow[] }) {
             placeholder="새 그룹 이름 (예: 월수금 5시반)"
             maxLength={100}
             disabled={busy}
+            autoFocus
           />
-          <Button type="submit" disabled={busy} className="shrink-0">추가</Button>
+          <Button type="submit" disabled={busy || !name.trim()} className="shrink-0"><Plus />추가</Button>
         </div>
         {formError && <p className="text-sm text-destructive">{formError}</p>}
         <OfficialStatusLine state={state} />
       </form>
 
       {groups.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">아직 만든 그룹이 없습니다.</p>
+        <div className="flex flex-col items-center gap-2 py-12 text-center">
+          <div className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <Users className="size-5" />
+          </div>
+          <p className="text-sm font-medium">아직 만든 그룹이 없습니다</p>
+          <p className="text-xs text-muted-foreground">위 입력창에서 첫 그룹을 만들어 보세요.</p>
+        </div>
       ) : (
-        <ul className="divide-y">
-          {groups.map((group) => (
-            <li key={String(group._id)} className="py-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{group.name}</p>
-                  {group.studentCount !== undefined && <p className="text-xs text-muted-foreground">학생 {group.studentCount}명</p>}
-                </div>
+        <div className="space-y-2">
+          <div className="flex h-7 items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">총 {groups.length}개 그룹</p>
+            {groups.length > SEARCH_THRESHOLD && (
+              <div className="relative w-40">
+                <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="그룹 검색"
+                  className="h-7 pl-7 text-xs"
+                  aria-label="그룹 검색"
+                />
               </div>
-              <GroupActions groupId={String(group._id)} name={group.name} />
-            </li>
-          ))}
-        </ul>
+            )}
+          </div>
+          {visible.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              &lsquo;{query.trim()}&rsquo; 검색 결과가 없습니다.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {visible.map((group) => <GroupRowItem key={String(group._id)} group={group} />)}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );
