@@ -26,6 +26,7 @@ export function usePendingApprovals(intervalMs = 30000) {
   const [approvals, setApprovals] = useState<PendingApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState<PendingApprovalsConnectionError | null>(null);
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const mounted = useRef(false);
   const latestRequest = useRef(0);
 
@@ -60,7 +61,10 @@ export function usePendingApprovals(intervalMs = 30000) {
         });
       }
     } finally {
-      if (mounted.current && request === latestRequest.current) setLoading(false);
+      if (mounted.current && request === latestRequest.current) {
+        setLoading(false);
+        setCheckedAt(Date.now());
+      }
     }
   }, []);
 
@@ -69,13 +73,23 @@ export function usePendingApprovals(intervalMs = 30000) {
     const tick = () => void refresh();
     const initial = window.setTimeout(tick, 0);
     const timer = window.setInterval(tick, intervalMs);
+    // 탭으로 돌아오거나 네트워크가 복구되면 다음 주기를 기다리지 않고 바로 확인한다.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    window.addEventListener("focus", tick);
+    window.addEventListener("online", tick);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       mounted.current = false;
       latestRequest.current += 1;
       window.clearTimeout(initial);
       window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("online", tick);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [intervalMs, refresh]);
 
-  return { approvals, refresh, loading, connectionError };
+  return { approvals, refresh, loading, connectionError, checkedAt };
 }

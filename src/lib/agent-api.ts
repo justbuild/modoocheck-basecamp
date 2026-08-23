@@ -38,6 +38,16 @@ const assertionSchema = z.object({
 const decisionSchema = z.object({
   request_id: z.string(),
   status: z.enum(["APPROVED", "REJECTED"]),
+  execution: z.object({
+    status: z.enum(["EXECUTED", "FAILED", "UNKNOWN", "APPROVED"]),
+    operation: z.string().optional(),
+    execution_id: z.string().optional(),
+  }).loose().optional(),
+  execution_error: z.object({
+    code: z.string(),
+    cause: z.string(),
+    resolution: z.string().optional(),
+  }).optional(),
 });
 const pendingApprovalsSchema = z.object({
   approvals: z.array(z.object({
@@ -173,7 +183,7 @@ export async function decideApproval(ownerToken: string, input: {
   }));
   return decisionSchema.parse(await request(`/v1/changes/approvals/${encodeURIComponent(input.requestId)}/decision`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-access-token": ownerToken },
     body: JSON.stringify({
       owner_assertion: assertion.assertion,
       decision: input.decision,
