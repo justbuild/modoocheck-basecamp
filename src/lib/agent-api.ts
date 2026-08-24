@@ -181,9 +181,11 @@ export async function decideApproval(ownerToken: string, input: {
       expires_at: input.expiresAt,
     }),
   }));
+  // 승인 즉시 실행은 agent-api가 요청 생성 시 보관한 AI 위임 토큰으로 처리하므로
+  // 결정 호출에는 원장 토큰을 보내지 않는다(서명된 owner_assertion이 유일한 자격증명).
   return decisionSchema.parse(await request(`/v1/changes/approvals/${encodeURIComponent(input.requestId)}/decision`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-access-token": ownerToken },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({
       owner_assertion: assertion.assertion,
       decision: input.decision,
