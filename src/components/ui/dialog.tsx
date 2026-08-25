@@ -22,7 +22,7 @@ export function AppDialog({ open, onOpenChange, title, description, children }: 
         <Dialog.Popup
           className={cn(
             "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
-            "rounded-2xl border bg-white p-6 shadow-xl outline-none",
+            "rounded-2xl border bg-popover p-6 shadow-xl outline-none",
           )}
         >
           <div className="mb-5 flex items-start justify-between gap-4">

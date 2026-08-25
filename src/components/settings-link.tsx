@@ -18,8 +18,8 @@ export function SettingsLink() {
       className={cn(
         "ml-auto grid size-8 shrink-0 place-items-center rounded-lg transition",
         active
-          ? "bg-zinc-100 text-zinc-950"
-          : "text-muted-foreground hover:bg-zinc-100 hover:text-zinc-950",
+          ? "bg-muted text-foreground"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       <Settings className="size-4" />

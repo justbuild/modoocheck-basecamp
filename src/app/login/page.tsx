@@ -36,10 +36,10 @@ export default async function LoginPage() {
       </section>
       <section className="flex flex-col items-center justify-center gap-8 p-6 sm:p-12">
         <div className="flex items-center gap-3 font-semibold lg:hidden">
-          <span className="grid size-10 place-items-center rounded-xl bg-zinc-950 text-white">M</span>
+          <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground">M</span>
           <div><p>모두출첵 베이스캠프</p><p className="text-xs font-normal text-muted-foreground">AI 학원 관리시스템</p></div>
         </div>
-        <Card className="w-full max-w-md border-zinc-200 shadow-xl shadow-zinc-200/40">
+        <Card className="w-full max-w-md border-border shadow-xl shadow-zinc-200/40">
           <CardHeader>
             <CardTitle className="text-2xl">원장 로그인</CardTitle>
             <CardDescription>모두출첵 원장 계정으로 베이스캠프에 연결합니다.</CardDescription>

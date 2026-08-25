@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Sparkles } from "lucide-react";
 import { getDb } from "@/db";
 import { localAudit } from "@/db/schema";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/page-header";
 import { StudentTrendChart } from "@/components/student-trend-chart";
 import { buildMonthlyTrend, type MonthlyCount } from "@/lib/student-trend";
 import { seoulToday } from "@/lib/dates";
@@ -42,7 +43,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <header><p className="text-sm font-medium text-muted-foreground">BASECAMP OVERVIEW</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">대시보드</h1><p className="mt-2 text-muted-foreground">우리 학원 현황을 한눈에 확인하세요.</p></header>
+      <PageHeader kicker="BASECAMP OVERVIEW" title="대시보드" description="우리 학원 현황을 한눈에 확인하세요." />
       {!hasIssuedCode && (
         <Card className="overflow-hidden border-amber-200/60 bg-gradient-to-br from-amber-50 via-white to-white">
           <CardContent className="space-y-6 py-2">
@@ -57,14 +58,14 @@ export default async function DashboardPage() {
             </div>
             <ol className="grid gap-3 md:grid-cols-3">
               {onboardingSteps.map((step, index) => (
-                <li key={step} className="flex items-start gap-3 rounded-xl border border-amber-100 bg-white/70 p-3.5">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-zinc-950 text-xs font-bold text-white">{index + 1}</span>
+                <li key={step} className="flex items-start gap-3 rounded-xl border border-amber-100 bg-card/70 p-3.5">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{index + 1}</span>
                   <span className="text-sm">{step}</span>
                 </li>
               ))}
             </ol>
             <div>
-              <Link href="/settings/connect" className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-4 text-sm font-semibold text-white shadow-md shadow-zinc-950/10 transition hover:bg-zinc-800">
+              <Link href="/settings/connect" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/10 transition hover:bg-primary/80">
                 지금 연결하기
                 <ArrowRight className="size-4" />
               </Link>
@@ -87,7 +88,7 @@ export default async function DashboardPage() {
       </Card>
       <Card className="border-dashed">
         <CardContent className="flex items-start gap-4 py-6">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-zinc-950 text-white">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground">
             <Sparkles className="size-5" />
           </span>
           <div>

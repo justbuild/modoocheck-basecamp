@@ -9,15 +9,15 @@ import type { AcademyProfile } from "@/lib/academy-profile";
 export function AppShell({ account, academy, children }: { account: string; academy: AcademyProfile | null; children: React.ReactNode }) {
   const academyName = academy?.name ?? null;
   return (
-    <div className="min-h-screen bg-zinc-50 md:grid md:grid-cols-[248px_1fr]">
-      <aside className="border-b bg-white md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
+    <div className="min-h-screen bg-muted/40 md:grid md:grid-cols-[248px_1fr]">
+      <aside className="border-b bg-card md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
         <div className="flex h-16 items-center gap-3 px-5">
           {academy?.logoUrl
             // eslint-disable-next-line @next/next/no-img-element -- 외부(S3) 로고라 next/image 설정 없이 단순 표시한다
-            ? <img src={academy.logoUrl} alt={`${academy.name} 로고`} className="size-9 shrink-0 rounded-xl border border-zinc-200 bg-white object-cover" />
+            ? <img src={academy.logoUrl} alt={`${academy.name} 로고`} className="size-9 shrink-0 rounded-xl border border-border bg-card object-cover" />
             : academyName
-              ? <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-zinc-950 text-sm font-bold text-white">{academyName.trim().charAt(0)}</span>
-              : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-zinc-950 text-white"><GraduationCap className="size-4" /></span>}
+              ? <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">{academyName.trim().charAt(0)}</span>
+              : <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><GraduationCap className="size-4" /></span>}
           <div className="min-w-0"><p className="truncate text-sm font-semibold">{academyName ?? "모두출첵 베이스캠프"}</p><p className="text-xs text-muted-foreground">AI 학원 관리시스템</p></div>
         </div>
         <Separator />
@@ -28,7 +28,7 @@ export function AppShell({ account, academy, children }: { account: string; acad
         <div className="p-3 md:absolute md:inset-x-0 md:bottom-0">
           <Separator className="mb-3" />
           <div className="flex items-center gap-3 rounded-lg px-3 py-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-700"><UserRound className="size-4" /></span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><UserRound className="size-4" /></span>
             <div className="min-w-0"><p className="truncate text-sm font-medium">{account}</p><p className="text-xs text-muted-foreground">원장 계정</p></div>
             <SettingsLink />
           </div>

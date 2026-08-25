@@ -35,7 +35,7 @@ export function StudentsTable({
           {students.map((student) => {
             const tail = contactTail(student.primaryContactPhone);
             return (
-              <tr key={student.uuid} className={`border-b last:border-0 ${selected?.uuid === student.uuid ? "bg-muted/50" : ""}`}>
+              <tr key={student.uuid} className={`border-b last:border-0 transition-colors ${selected?.uuid === student.uuid ? "bg-muted/50" : "hover:bg-muted/40"}`}>
                 <td className="py-2.5 pr-4">
                   {student.groupNames || student.groupName
                     ? (student.groupNames || student.groupName || "").split(",").map((groupName) => groupName.trim()).filter(Boolean).map((groupName) => (

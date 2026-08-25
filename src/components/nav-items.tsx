@@ -25,8 +25,8 @@ export function NavItems() {
             className={cn(
               "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition",
               active
-                ? "bg-zinc-100 text-zinc-950"
-                : "text-muted-foreground hover:bg-zinc-100 hover:text-zinc-950",
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             <Icon className="size-4" />

@@ -4,6 +4,7 @@ import { OfficialListLoader } from "@/components/official-sync-button";
 import { StudentCreateDialog } from "@/components/student-create-dialog";
 import { GroupManagerButton } from "@/components/group-manager";
 import { StudentsTable } from "@/components/students-table";
+import { PageHeader } from "@/components/page-header";
 import { addDays, compactDate, seoulToday } from "@/lib/dates";
 import { isSnapshotFresh, readSnapshot } from "@/lib/official";
 import {
@@ -44,19 +45,14 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">OFFICIAL DATA</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">학생관리</h1>
-          <p className="mt-2 text-muted-foreground">
-            학생 명단을 관리하고 새 학생을 등록하세요.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <GroupManagerButton groups={groups} />
-          <StudentCreateDialog />
-        </div>
-      </header>
+      <PageHeader
+        kicker="OFFICIAL DATA"
+        title="학생관리"
+        description="학생 명단을 관리하고 새 학생을 등록하세요."
+      >
+        <GroupManagerButton groups={groups} />
+        <StudentCreateDialog />
+      </PageHeader>
 
       <OfficialListLoader loads={loads} />
 

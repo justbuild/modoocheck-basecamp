@@ -33,8 +33,8 @@ export default async function DbViewerPage({
             className={cn(
               "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition",
               table.name === tablePage?.name
-                ? "border-zinc-950 bg-zinc-950 text-white shadow-sm"
-                : "text-muted-foreground hover:bg-zinc-100 hover:text-zinc-950",
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             {table.name}
@@ -55,7 +55,7 @@ export default async function DbViewerPage({
           <CardContent className="space-y-4">
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-left text-sm">
-                <thead className="border-b bg-zinc-50 text-xs uppercase text-muted-foreground">
+                <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
                   <tr>
                     {tablePage.columns.map((column) => (
                       <th key={column.name} className="whitespace-nowrap px-3 py-2 font-medium">
@@ -97,7 +97,7 @@ export default async function DbViewerPage({
                 {tablePage.page > 1 && (
                   <Link
                     href={`/settings/db?table=${encodeURIComponent(tablePage.name)}&page=${tablePage.page - 1}`}
-                    className="rounded-lg border px-3 py-1.5 font-medium hover:bg-zinc-100"
+                    className="rounded-lg border px-3 py-1.5 font-medium hover:bg-muted"
                   >
                     이전
                   </Link>
@@ -105,7 +105,7 @@ export default async function DbViewerPage({
                 {tablePage.page < tablePage.pageCount && (
                   <Link
                     href={`/settings/db?table=${encodeURIComponent(tablePage.name)}&page=${tablePage.page + 1}`}
-                    className="rounded-lg border px-3 py-1.5 font-medium hover:bg-zinc-100"
+                    className="rounded-lg border px-3 py-1.5 font-medium hover:bg-muted"
                   >
                     다음
                   </Link>

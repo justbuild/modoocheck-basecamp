@@ -13,7 +13,7 @@ export function StudentTrendChart({ trend }: { trend: MonthlyCount[] }) {
         >
           <span className="text-[10px] font-medium tabular-nums text-muted-foreground">{month.count}</span>
           <div
-            className={`w-full rounded-t-md ${month.count > 0 ? "bg-zinc-900" : "bg-zinc-200"}`}
+            className={`w-full rounded-t-md ${month.count > 0 ? "bg-primary" : "bg-muted"}`}
             style={{ height: `${month.count > 0 ? Math.max(8, Math.round((month.count / max) * 120)) : 3}px` }}
           />
           <span className="text-[10px] tabular-nums text-muted-foreground">{month.label}</span>

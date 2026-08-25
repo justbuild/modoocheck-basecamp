@@ -69,7 +69,7 @@ export function EnrollmentCodeCard() {
             <div className="flex items-start gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300"><Sparkles className="size-4" /></span>
               <div className="space-y-1">
-                <p className="font-medium text-zinc-950 dark:text-zinc-50">AI 연결은 구독 중인 원장님께만 제공돼요</p>
+                <p className="font-medium text-foreground">AI 연결은 구독 중인 원장님께만 제공돼요</p>
                 <p className="text-sm text-muted-foreground">모두출첵을 구독하시면 AI 도우미가 출결 확인, 원비 안내 같은 반복 업무를 대신 도와드려요. 구독 후 이 화면에서 코드를 다시 발급받으면 바로 연결됩니다.</p>
               </div>
             </div>
@@ -80,7 +80,7 @@ export function EnrollmentCodeCard() {
           </div>
         )}
         {error && <Alert variant="destructive"><AlertTitle>발급 실패</AlertTitle><AlertDescription className="whitespace-pre-line">{[error, resolution].filter(Boolean).join("\n")}</AlertDescription></Alert>}
-        {code && <Alert><AlertTitle className="flex items-center justify-between">등록 코드 <span className="font-mono text-xs text-muted-foreground">{remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` : "만료됨"}</span></AlertTitle><AlertDescription><code className="mt-3 block break-all rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100">{code}</code></AlertDescription></Alert>}
+        {code && <Alert><AlertTitle className="flex items-center justify-between">등록 코드 <span className="font-mono text-xs text-muted-foreground">{remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` : "만료됨"}</span></AlertTitle><AlertDescription><code className="mt-3 block break-all rounded-lg bg-primary p-4 font-mono text-xs leading-relaxed text-primary-foreground">{code}</code></AlertDescription></Alert>}
       </CardContent>
       <CardFooter className="gap-2">
         <Button onClick={issue} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <KeyRound />}{busy ? "발급 중…" : code ? "새 코드 발급" : "등록 코드 발급"}</Button>
