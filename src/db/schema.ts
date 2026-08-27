@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
@@ -35,3 +35,19 @@ export const localAudit = sqliteTable("local_audit", {
   evidenceJson: text("evidence_json").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// 학생 게시물 응답 우편함의 로컬 사본.
+// 진실의 원천은 Agent API의 응답 우편함(student_response)이며, 이 테이블은 회수(sync)로
+// 가져온 사본이다. body_json은 학생 페이지가 보낸 그대로 저장하고 여기서는 해석·채점하지
+// 않는다. 해석은 소비하는 기능이 자기 Zod 스키마로 검증한 뒤에만 한다 (publication-inbox.ts).
+export const publicationResponses = sqliteTable("publication_responses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  publicationId: text("publication_id").notNull(),
+  responseId: integer("response_id").notNull(),
+  bodyJson: text("body_json").notNull(),
+  submittedAt: text("submitted_at").notNull(),
+  collectedAt: integer("collected_at", { mode: "timestamp_ms" }).notNull(),
+}, (table) => [
+  // 같은 응답을 두 번 회수해도 사본이 중복되지 않게 막는다.
+  uniqueIndex("publication_responses_pub_response_ux").on(table.publicationId, table.responseId),
+]);

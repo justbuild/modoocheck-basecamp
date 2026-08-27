@@ -63,6 +63,31 @@ const pendingApprovalsSchema = z.object({
 });
 export type PendingApproval = z.infer<typeof pendingApprovalsSchema>["approvals"][number];
 
+// 학생 게시물(발행물) 목록. 화면에 필요한 필드만 좁혀 통과시킨다.
+const publicationsSchema = z.object({
+  publications: z.array(z.object({
+    publication_id: z.string().min(1),
+    title: z.string(),
+    student_display_name: z.string(),
+    status: z.enum(["active", "revoked"]),
+    max_responses: z.number().int().positive(),
+    expires_at: z.string().min(1),
+    created_at: z.string().min(1),
+  }).loose()),
+});
+export type PublicationSummary = z.infer<typeof publicationsSchema>["publications"][number];
+
+// 응답 우편함 페이지. body는 학생 페이지가 보낸 JSON 그대로이며 여기서는 해석하지 않는다.
+const publicationResponsePageSchema = z.object({
+  responses: z.array(z.object({
+    response_id: z.number().int().nonnegative(),
+    body: z.unknown(),
+    submitted_at: z.string().min(1),
+  }).loose()),
+  total: z.number().int().nonnegative(),
+});
+export type PublicationResponsePage = z.infer<typeof publicationResponsePageSchema>;
+
 const healthSchema = z.object({
   status: z.string(),
   upstream: z.object({ connected: z.boolean(), ready: z.boolean(), status: z.number().nullable() }),
@@ -199,6 +224,32 @@ export async function listPendingApprovals(ownerToken: string) {
     headers: { "content-type": "application/json", "x-access-token": ownerToken },
     body: JSON.stringify({}),
   }));
+}
+
+export async function listPublications(ownerToken: string, page: { limit?: number; offset?: number } = {}) {
+  const query = new URLSearchParams({
+    limit: String(page.limit ?? 100),
+    offset: String(page.offset ?? 0),
+  });
+  return publicationsSchema.parse(await request(`/v1/publications?${query}`, {
+    headers: { "x-access-token": ownerToken },
+  }));
+}
+
+export async function listPublicationResponses(
+  ownerToken: string,
+  publicationId: string,
+  page: { limit?: number; offset?: number } = {},
+) {
+  const query = new URLSearchParams({
+    limit: String(page.limit ?? 200),
+    offset: String(page.offset ?? 0),
+  });
+  return publicationResponsePageSchema.parse(
+    await request(`/v1/publications/${encodeURIComponent(publicationId)}/responses?${query}`, {
+      headers: { "x-access-token": ownerToken },
+    }),
+  );
 }
 
 export async function agentHealth() {

@@ -22,6 +22,13 @@
       "when": 1787201265605,
       "tag": "0002_quick_the_fury",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1787811106785,
+      "tag": "0003_purple_multiple_man",
+      "breakpoints": true
     }
   ]
 }

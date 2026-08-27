@@ -68,10 +68,18 @@ Basecamp는 원장 PC의 `localhost`에서 돌기 때문에 학생 기기에서 
 
 - workspace 왼쪽 메뉴에 학습 관리 메뉴를 추가하고 진도 입력, 게시물 목록·링크 관리,
   문제지 목록, 통계·보고서를 여기에 모은다.
-- 학생 풀이 결과는 우편함에서 `GET /v1/publications/:id/responses`로 회수해 Basecamp 자체
-  DB의 풀이 기록에 반영한다. 회수한 JSON은 페이지가 보낸 그대로이므로 기능별 Zod 스키마로
-  검증한 뒤 사용하고, 검증 실패 건은 버리지 말고 별도 목록으로 남긴다. 없는 데이터를 있는
-  것처럼 추정해 통계를 만들지 않는다.
+- 학생 풀이 결과 회수는 **스타터에 내장된 우편함 회수 기능을 그대로 쓴다.** 직접
+  `fetch`로 Agent API를 부르지 않는다 (외부 호출 지점 규칙).
+  - 회수 실행: `POST /api/publications/{id}/responses` — Agent API 우편함에서 새 응답을
+    로컬 사본 테이블(`publication_responses`)로 가져온다. 중복은 자동으로 걸러진다.
+  - 로컬 사본 조회: `GET /api/publications/{id}/responses`, 게시물 목록+회수 현황:
+    `GET /api/publications` (`collected_count` 포함).
+  - 서버 코드에서는 `src/lib/publication-inbox.ts`의 `syncPublicationResponses` /
+    `readCollectedResponses`를 쓴다.
+  - 회수된 body는 페이지가 보낸 그대로(해석 전)다. 소비하는 기능이
+    `partitionResponses(rows, 기능별 Zod 스키마)`로 검증해 `accepted`만 풀이 기록·통계에
+    반영하고, `rejected`(검증 실패 건)는 버리지 말고 별도 목록으로 원장에게 보여준다.
+    없는 데이터를 있는 것처럼 추정해 통계를 만들지 않는다.
 - **정답률·유형별 강약 같은 숫자는 자체 DB에 기록된 데이터로만 집계한다. AI가 숫자를 만들게
   하지 않는다.** AI에는 집계된 숫자를 바탕으로 한 서술형 요약(보고서 문장)만 맡긴다.
 

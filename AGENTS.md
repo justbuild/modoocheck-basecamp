@@ -61,7 +61,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/lib/official-catalog.ts` | 화면이 쓸 수 있는 공식 작업 허용 목록 + 입력/스냅샷 스키마 |
 | `src/lib/official.ts` | 공식 작업 실행 파이프라인 (원장 직접 실행 + 조회 스냅샷 저장) |
 | `src/lib/upstream.ts` | 모두출첵 Core 직접 호출 클라이언트 (원장 세션 토큰) |
-| `src/lib/agent-api.ts` | Agent API typed client (원장용 LLM 작업 + AI 위임 작업) |
+| `src/lib/agent-api.ts` | Agent API typed client (원장용 LLM 작업 + AI 위임 작업 + 학생 게시물) |
+| `src/lib/publication-inbox.ts` | 학생 게시물 응답 우편함 회수 파이프라인 (로컬 사본 sync·조회·기능별 검증 분류) |
 | `src/lib/session.ts` | 원장 세션 생성/검증/폐기 + 로컬 감사(`audit`) |
 | `src/lib/crypto.ts` | AES-256-GCM 암호화 |
 
