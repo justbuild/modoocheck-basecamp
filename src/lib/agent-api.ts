@@ -63,6 +63,21 @@ const pendingApprovalsSchema = z.object({
 });
 export type PendingApproval = z.infer<typeof pendingApprovalsSchema>["approvals"][number];
 
+// 이미 처리된(승인·거절·만료) 승인 요청 이력. 상태 값은 upstream이 정규화해 준다.
+const approvalHistorySchema = z.object({
+  history: z.array(z.object({
+    request_id: z.string().min(1),
+    operation_id: z.string().min(1),
+    target_count: z.number().int().nonnegative(),
+    side_effects: z.array(z.string()),
+    status: z.enum(["APPROVED", "REJECTED", "EXPIRED"]),
+    execution_status: z.enum(["EXECUTED", "FAILED", "RUNNING", "UNKNOWN"]).nullable(),
+    decided_at: z.string().min(1),
+    created_at: z.string().min(1),
+  })),
+});
+export type ApprovalHistoryItem = z.infer<typeof approvalHistorySchema>["history"][number];
+
 // 학생 게시물(발행물) 목록. 화면에 필요한 필드만 좁혀 통과시킨다.
 const publicationsSchema = z.object({
   publications: z.array(z.object({
@@ -220,6 +235,14 @@ export async function decideApproval(ownerToken: string, input: {
 
 export async function listPendingApprovals(ownerToken: string) {
   return pendingApprovalsSchema.parse(await request("/v1/owner/pending-approvals", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-access-token": ownerToken },
+    body: JSON.stringify({}),
+  }));
+}
+
+export async function listApprovalHistory(ownerToken: string) {
+  return approvalHistorySchema.parse(await request("/v1/owner/approval-history", {
     method: "POST",
     headers: { "content-type": "application/json", "x-access-token": ownerToken },
     body: JSON.stringify({}),
