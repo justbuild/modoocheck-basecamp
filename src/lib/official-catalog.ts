@@ -60,12 +60,18 @@ export const OFFICIAL_OPERATIONS = {
     input: z.object({
       body: z.object({
         name: z.string().min(1).max(50),
-        contacts: z.array(z.string().min(1)).min(1).max(10),
+        // 화면은 보호자 연락처 1개(숫자만)를 받는다.
+        contactPhone: z.string().regex(/^\d{9,11}$/),
         groupId: z.number().int().nullable().optional(),
         schoolGrade: idLike.nullable().optional(),
         schoolClass: z.string().nullable().optional(),
         schoolNumber: idLike.nullable().optional(),
-      }).strict(),
+      }).strict().transform(({ contactPhone, ...rest }) => ({
+        ...rest,
+        // upstream 연락처 계약: "id:이름:전화:활성" 문자열. 신규 등록은 id가 "new"다.
+        // 전화번호만 보내면 upstream이 필드를 잘못 쪼개 등록이 실패한다.
+        contacts: [`new:보호자:${contactPhone}:1`],
+      })),
     }).strict(),
   },
   "students.update": {

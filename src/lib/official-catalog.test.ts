@@ -35,11 +35,16 @@ describe("official operation allowlist", () => {
     expect(() => input.parse({ body: { name: "" } })).toThrow();
   });
 
-  it("학생 등록은 이름과 연락처 1~10개를 요구한다", () => {
+  it("학생 등록은 연락처 1개를 upstream 계약 문자열로 변환한다", () => {
     const input = officialOperation("students.create").input;
-    expect(() => input.parse({ body: { name: "홍길동", contacts: ["01012345678"] } })).not.toThrow();
-    expect(() => input.parse({ body: { name: "홍길동", contacts: [] } })).toThrow();
-    expect(() => input.parse({ body: { name: "홍길동", contacts: Array(11).fill("01012345678") } })).toThrow();
+    const parsed = input.parse({ body: { name: "홍길동", contactPhone: "01012345678" } }) as {
+      body: Record<string, unknown>;
+    };
+    expect(parsed.body.contacts).toEqual(["new:보호자:01012345678:1"]);
+    expect(parsed.body).not.toHaveProperty("contactPhone");
+    expect(() => input.parse({ body: { name: "홍길동", contactPhone: "010-1234-5678" } })).toThrow();
+    expect(() => input.parse({ body: { name: "홍길동", contactPhone: "" } })).toThrow();
+    expect(() => input.parse({ body: { name: "홍길동", contacts: ["01012345678"] } })).toThrow();
   });
 });
 

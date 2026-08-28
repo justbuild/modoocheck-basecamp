@@ -61,8 +61,9 @@ describe("official direct execution", () => {
     callUpstream.mockClear();
 
     callUpstream.mockResolvedValueOnce({ uuid: "s-1", name: "홍길동" });
+    // 입력은 이미 카탈로그 스키마가 upstream 연락처 계약 문자열로 변환한 뒤다.
     const view = await runOfficialOperation(session, "students.create", {
-      body: { name: "홍길동", contacts: ["01012345678"] },
+      body: { name: "홍길동", contacts: ["new:보호자:01012345678:1"] },
     });
     expect(view).toMatchObject({ operation: "students.create", kind: "WRITE", status: "EXECUTED" });
     expect(view.data).toBeUndefined();
@@ -71,7 +72,7 @@ describe("official direct execution", () => {
       method: "POST",
       path: "/service/students",
       query: undefined,
-      body: { name: "홍길동", contacts: ["01012345678"] },
+      body: { name: "홍길동", contacts: ["new:보호자:01012345678:1"] },
     });
   });
 

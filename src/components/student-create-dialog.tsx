@@ -14,7 +14,7 @@ export function StudentCreateDialog() {
   const { state, run, busy, reset } = useOfficialRequest();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [contacts, setContacts] = useState("");
+  const [contact, setContact] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   function changeOpen(next: boolean) {
@@ -28,14 +28,14 @@ export function StudentCreateDialog() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setFormError(null);
-    const contactList = contacts.split(",").map((value) => value.trim()).filter(Boolean);
+    const phone = contact.replace(/\D/g, "");
     if (!name.trim()) return setFormError("학생 이름을 입력해 주세요.");
-    if (contactList.length === 0) return setFormError("보호자나 학생 연락처를 1개 이상 입력해 주세요.");
-    if (contactList.length > 10) return setFormError("연락처는 최대 10개까지 등록할 수 있습니다.");
-    const status = await run("students.create", { body: { name: name.trim(), contacts: contactList } });
+    if (!phone) return setFormError("보호자나 학생 연락처를 입력해 주세요.");
+    if (phone.length < 9 || phone.length > 11) return setFormError("연락처는 숫자 9~11자리로 입력해 주세요. (예: 01012345678)");
+    const status = await run("students.create", { body: { name: name.trim(), contactPhone: phone } });
     if (status === "EXECUTED") {
       setName("");
-      setContacts("");
+      setContact("");
       setOpen(false);
     }
   }
@@ -50,8 +50,8 @@ export function StudentCreateDialog() {
             <Input id="student-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="홍길동" maxLength={50} disabled={busy} autoFocus />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="student-contacts">연락처 (쉼표로 구분, 최대 10개)</Label>
-            <Input id="student-contacts" value={contacts} onChange={(event) => setContacts(event.target.value)} placeholder="01012345678, 01087654321" disabled={busy} />
+            <Label htmlFor="student-contacts">연락처</Label>
+            <Input id="student-contacts" type="tel" inputMode="numeric" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="01012345678" maxLength={13} disabled={busy} />
           </div>
           {formError && <p className="text-sm text-destructive">{formError}</p>}
           <div className="flex justify-end gap-2">
