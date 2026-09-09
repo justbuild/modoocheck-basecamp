@@ -1,4 +1,5 @@
 import { GraduationCap } from "lucide-react";
+import { redirect } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { OfficialListLoader } from "@/components/official-sync-button";
 import { StudentCreateDialog } from "@/components/student-create-dialog";
@@ -7,6 +8,7 @@ import { StudentsTable } from "@/components/students-table";
 import { PageHeader } from "@/components/page-header";
 import { addDays, compactDate, seoulToday } from "@/lib/dates";
 import { isSnapshotFresh, readSnapshot } from "@/lib/official";
+import { currentOwnerSession } from "@/lib/session";
 import {
   groupRowSchema,
   lastAttendanceByStudent,
@@ -25,15 +27,18 @@ function formatTime(date: Date) {
   return new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export default function StudentsPage() {
-  const snapshot = readSnapshot("students");
+export default async function StudentsPage() {
+  const session = await currentOwnerSession();
+  if (!session) redirect("/login");
+
+  const snapshot = readSnapshot(session.account, "students");
   const students = snapshot ? parseSnapshotRows(snapshot.data, studentRowSchema) : [];
-  const groups = parseSnapshotRows(readSnapshot("groups")?.data, groupRowSchema);
-  const attendanceSnapshot = readSnapshot("attendances");
+  const groups = parseSnapshotRows(readSnapshot(session.account, "groups")?.data, groupRowSchema);
+  const attendanceSnapshot = readSnapshot(session.account, "attendances");
   const lastAttendance = lastAttendanceByStudent(attendanceSnapshot?.data);
 
   const today = seoulToday();
-  const attendanceFresh = isSnapshotFresh("attendances", ATTENDANCE_REFRESH_MS);
+  const attendanceFresh = isSnapshotFresh(session.account, "attendances", ATTENDANCE_REFRESH_MS);
   const loads = [
     { operation: "students.list" },
     { operation: "groups.list" },

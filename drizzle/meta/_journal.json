@@ -29,6 +29,13 @@
       "when": 1787811106785,
       "tag": "0003_purple_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1788881754410,
+      "tag": "0004_careless_black_widow",
+      "breakpoints": true
     }
   ]
 }

@@ -52,8 +52,14 @@ describe("official direct execution", () => {
       body: undefined,
     });
 
-    const snapshot = readSnapshot("groups");
+    const snapshot = readSnapshot("owner", "groups");
     expect(snapshot?.data).toEqual([{ _id: 7, name: "월수금반", studentCount: 3 }]);
+  });
+
+  it("다른 계정의 스냅샷은 읽히지 않는다", async () => {
+    const { readSnapshot } = await import("./official");
+
+    expect(readSnapshot("other-owner", "groups")).toBeNull();
   });
 
   it("변경은 승인 없이 한 번의 upstream 호출로 실행되고 스냅샷을 만들지 않는다", async () => {
@@ -106,9 +112,9 @@ describe("official direct execution", () => {
     const { runOfficialOperation, readSnapshot } = await import("./official");
     callUpstream.mockClear();
 
-    const before = readSnapshot("groups");
+    const before = readSnapshot("owner", "groups");
     callUpstream.mockRejectedValueOnce(new Error("UPSTREAM_DOWN"));
     await expect(runOfficialOperation(session, "groups.list", {})).rejects.toThrow("UPSTREAM_DOWN");
-    expect(readSnapshot("groups")?.data).toEqual(before?.data);
+    expect(readSnapshot("owner", "groups")?.data).toEqual(before?.data);
   });
 });

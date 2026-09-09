@@ -251,7 +251,7 @@ export async function listApprovalHistory(ownerToken: string) {
 
 export async function listPublications(ownerToken: string, page: { limit?: number; offset?: number } = {}) {
   const query = new URLSearchParams({
-    limit: String(page.limit ?? 100),
+    limit: String(page.limit ?? 50),
     offset: String(page.offset ?? 0),
   });
   return publicationsSchema.parse(await request(`/v1/publications?${query}`, {

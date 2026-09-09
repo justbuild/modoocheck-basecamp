@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import type { ZodType } from "zod";
 import { publicationResponses } from "@/db/schema";
@@ -52,20 +52,24 @@ export type PartitionedResponses<T> = {
   rejected: { responseId: number; submittedAt: string; body: unknown; reason: string }[];
 };
 
-function countCollected(db: Db, publicationId: string): number {
+function countCollected(db: Db, ownerAccount: string, publicationId: string): number {
   const row = db
     .select({ value: count() })
     .from(publicationResponses)
-    .where(eq(publicationResponses.publicationId, publicationId))
+    .where(and(
+      eq(publicationResponses.ownerAccount, ownerAccount),
+      eq(publicationResponses.publicationId, publicationId),
+    ))
     .get();
   return row?.value ?? 0;
 }
 
 /** 게시물별 로컬 사본 개수 집계 (목록 화면에서 회수 현황 표시용). */
-export function countCollectedByPublication(db: Db): Map<string, number> {
+export function countCollectedByPublication(db: Db, ownerAccount: string): Map<string, number> {
   const rows = db
     .select({ publicationId: publicationResponses.publicationId, value: count() })
     .from(publicationResponses)
+    .where(eq(publicationResponses.ownerAccount, ownerAccount))
     .groupBy(publicationResponses.publicationId)
     .all();
   return new Map(rows.map((row) => [row.publicationId, row.value]));
@@ -77,6 +81,7 @@ export function countCollectedByPublication(db: Db): Map<string, number> {
  */
 export async function syncPublicationResponses(
   db: Db,
+  ownerAccount: string,
   ownerToken: string,
   publicationId: string,
   fetchPage: typeof listPublicationResponses = listPublicationResponses,
@@ -84,7 +89,7 @@ export async function syncPublicationResponses(
   let added = 0;
   let total = 0;
   for (;;) {
-    const before = countCollected(db, publicationId);
+    const before = countCollected(db, ownerAccount, publicationId);
     const offset = Math.max(0, before - OVERLAP);
     const page = await fetchPage(ownerToken, publicationId, { limit: PAGE_LIMIT, offset });
     total = page.total;
@@ -93,6 +98,7 @@ export async function syncPublicationResponses(
       const result = db
         .insert(publicationResponses)
         .values({
+          ownerAccount,
           publicationId,
           responseId: response.response_id,
           bodyJson: JSON.stringify(response.body ?? null),
@@ -103,21 +109,24 @@ export async function syncPublicationResponses(
         .run();
       added += result.changes;
     }
-    const after = countCollected(db, publicationId);
+    const after = countCollected(db, ownerAccount, publicationId);
     // 우편함 끝까지 읽었으면 종료.
     if (offset + page.responses.length >= total) break;
     // 페이지가 비었거나 전부 이미 가진 응답이면 더 읽어도 진전이 없으므로 종료 (무한 반복 방지).
     if (page.responses.length === 0 || after === before) break;
   }
-  return { publicationId, total, added, collected: countCollected(db, publicationId) };
+  return { publicationId, total, added, collected: countCollected(db, ownerAccount, publicationId) };
 }
 
 /** 회수해 둔 로컬 사본을 제출 시각 순으로 읽는다. body는 해석하지 않은 원본 JSON이다. */
-export function readCollectedResponses(db: Db, publicationId: string): CollectedResponse[] {
+export function readCollectedResponses(db: Db, ownerAccount: string, publicationId: string): CollectedResponse[] {
   return db
     .select()
     .from(publicationResponses)
-    .where(eq(publicationResponses.publicationId, publicationId))
+    .where(and(
+      eq(publicationResponses.ownerAccount, ownerAccount),
+      eq(publicationResponses.publicationId, publicationId),
+    ))
     .orderBy(asc(publicationResponses.submittedAt), asc(publicationResponses.responseId))
     .all()
     .map((row) => ({

@@ -35,17 +35,28 @@ function quoteIdentifier(name: string) {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-export function listTables(db: SqliteDb): TableSummary[] {
+export type TableScope = { column: string; value: string };
+
+function tableHasScopeColumn(db: SqliteDb, name: string, scope?: TableScope) {
+  if (!scope) return false;
+  const columns = db.prepare(`PRAGMA table_info(${quoteIdentifier(name)})`).all() as { name: string }[];
+  return columns.some((column) => column.name === scope.column);
+}
+
+export function listTables(db: SqliteDb, scope?: TableScope): TableSummary[] {
   const names = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all() as { name: string }[];
   return names
     .filter(({ name }) => !isHiddenTable(name))
-    .map(({ name }) => ({
-      name,
-      rowCount: (db.prepare(`SELECT count(*) AS count FROM ${quoteIdentifier(name)}`).get() as { count: number })
-        .count,
-    }));
+    .map(({ name }) => {
+      const filter = tableHasScopeColumn(db, name, scope)
+        ? ` WHERE ${quoteIdentifier(scope!.column)} = ?`
+        : "";
+      const rowCount = (db.prepare(`SELECT count(*) AS count FROM ${quoteIdentifier(name)}${filter}`)
+        .get(...(filter ? [scope!.value] : [])) as { count: number }).count;
+      return { name, rowCount };
+    });
 }
 
 function formatCell(value: unknown): string | null {
@@ -55,8 +66,8 @@ function formatCell(value: unknown): string | null {
   return text.length > MAX_CELL_LENGTH ? `${text.slice(0, MAX_CELL_LENGTH)}…` : text;
 }
 
-export function readTablePage(db: SqliteDb, name: string, page: number): TablePage | null {
-  const table = listTables(db).find((candidate) => candidate.name === name);
+export function readTablePage(db: SqliteDb, name: string, page: number, scope?: TableScope): TablePage | null {
+  const table = listTables(db, scope).find((candidate) => candidate.name === name);
   if (!table) return null;
 
   const columns = (
@@ -75,17 +86,22 @@ export function readTablePage(db: SqliteDb, name: string, page: number): TablePa
 
   const pageCount = Math.max(1, Math.ceil(table.rowCount / PAGE_SIZE));
   const currentPage = Math.min(Math.max(1, Math.trunc(page) || 1), pageCount);
-  const rows = (
-    db
-      .prepare(`SELECT * FROM ${quoteIdentifier(name)} LIMIT ? OFFSET ?`)
-      .raw()
-      .all(PAGE_SIZE, (currentPage - 1) * PAGE_SIZE) as unknown[][]
-  ).map((row) => row.map(formatCell));
+  const filter = tableHasScopeColumn(db, name, scope)
+    ? ` WHERE ${quoteIdentifier(scope!.column)} = ?`
+    : "";
+  const rows = db
+    .prepare(`SELECT * FROM ${quoteIdentifier(name)}${filter} LIMIT ? OFFSET ?`)
+    .raw()
+    .all(...(filter ? [scope!.value, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE] : [
+      PAGE_SIZE,
+      (currentPage - 1) * PAGE_SIZE,
+    ])) as unknown[][];
+  const formattedRows = rows.map((row) => row.map(formatCell));
 
   return {
     name,
     columns,
-    rows,
+    rows: formattedRows,
     rowCount: table.rowCount,
     page: currentPage,
     pageCount,

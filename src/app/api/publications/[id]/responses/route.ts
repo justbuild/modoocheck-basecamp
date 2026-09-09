@@ -16,7 +16,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const session = await currentOwnerSession();
     if (!session) return unauthorized();
     const publicationId = publicationIdSchema.parse((await context.params).id);
-    const responses = readCollectedResponses(getDb(), publicationId);
+    const responses = readCollectedResponses(getDb(), session.account, publicationId);
     return NextResponse.json({
       responses: responses.map((response) => ({
         response_id: response.responseId,
@@ -36,7 +36,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const session = await currentOwnerSession();
     if (!session) return unauthorized();
     const publicationId = publicationIdSchema.parse((await context.params).id);
-    const result = await syncPublicationResponses(getDb(), session.ownerToken, publicationId);
+    const result = await syncPublicationResponses(getDb(), session.account, session.ownerToken, publicationId);
     audit("PUBLICATION_RESPONSES_SYNCED", session.account, null, {
       publication_id: publicationId,
       added: result.added,

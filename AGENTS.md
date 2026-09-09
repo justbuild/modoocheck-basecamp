@@ -44,10 +44,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 4. **공식 데이터를 복제해 진실의 원천으로 만들지 않는다.** 학생·출결·원비·공지를 Basecamp DB에
    따로 저장해 관리하는 테이블을 만들지 않는다. `official_snapshots`는 표시용 캐시일 뿐이다.
 5. **비밀값을 남기지 않는다.** 원장 비밀번호, 원장 토큰 원문, enrollment code, locator, CSRF,
-   challenge, assertion, 위임 토큰을 클라이언트 상태·로그·설정·로컬 감사·URL에 절대 저장하지
-   않는다. 원장 토큰은 AES-256-GCM으로 암호화해 SQLite에만 두고, 브라우저에는 의미 없는
-   HttpOnly 세션 id만 준다.
-6. **호환성 레이어를 만들지 않는다.** 낡은 코드는 별칭이나 폴백을 남기지 말고 근원에서 고친다.
+   challenge, assertion, 위임 토큰을 로그·설정·로컬 감사·URL·localStorage 같은 영구 저장소에
+   절대 저장하지 않는다. 원장 비밀번호와 토큰 원문은 브라우저 상태에도 두지 않는다. 원장에게
+   보여줘야 하는 일회성 값(enrollment code, 승인 challenge)은 화면 메모리(React state)에만 잠시
+   두고, 만료하거나 화면을 떠나면 버린다. 원장 토큰은 AES-256-GCM으로 암호화해 SQLite에만 두고,
+   브라우저에는 의미 없는 HttpOnly 세션 id만 준다.
+6. **로컬 캐시·사본은 로그인 계정별로 분리한다.** `official_snapshots`·`publication_responses`처럼
+   원장 데이터를 담는 로컬 테이블은 `owner_account` 컬럼을 갖고, 저장·조회 모두 현재 세션의
+   계정을 조건으로 건다. 한 PC에서 다른 원장 계정으로 로그인하면 이전 계정의 데이터가 보이면
+   안 된다. 새 로컬 테이블도 같은 규칙을 따른다.
+7. **호환성 레이어를 만들지 않는다.** 낡은 코드는 별칭이나 폴백을 남기지 말고 근원에서 고친다.
 
 ## 코드 배치 지도
 

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { officialSnapshots } from "@/db/schema";
@@ -46,7 +46,7 @@ export async function runOfficialOperation(
     body: request.body as Record<string, unknown> | undefined,
   });
   if (operation.kind === "READ" && operation.snapshotKey) {
-    saveSnapshot(operation.snapshotKey, executionId, data);
+    saveSnapshot(session.account, operation.snapshotKey, executionId, data);
   }
   audit("OFFICIAL_DIRECT_EXECUTED", session.account, executionId, {
     operation: operationId,
@@ -57,23 +57,25 @@ export async function runOfficialOperation(
   return view;
 }
 
-function saveSnapshot(key: string, requestId: string, data: unknown) {
+function saveSnapshot(ownerAccount: string, key: string, requestId: string, data: unknown) {
   const values = { requestId, dataJson: JSON.stringify(data), fetchedAt: new Date() };
   getDb().insert(officialSnapshots)
-    .values({ key, ...values })
-    .onConflictDoUpdate({ target: officialSnapshots.key, set: values })
+    .values({ ownerAccount, key, ...values })
+    .onConflictDoUpdate({ target: [officialSnapshots.ownerAccount, officialSnapshots.key], set: values })
     .run();
 }
 
-export function readSnapshot(key: string) {
-  const row = getDb().select().from(officialSnapshots).where(eq(officialSnapshots.key, key)).get();
+export function readSnapshot(ownerAccount: string, key: string) {
+  const row = getDb().select().from(officialSnapshots)
+    .where(and(eq(officialSnapshots.ownerAccount, ownerAccount), eq(officialSnapshots.key, key))).get();
   if (!row) return null;
   return { data: JSON.parse(row.dataJson) as unknown, fetchedAt: row.fetchedAt, requestId: row.requestId };
 }
 
 /** 스냅샷이 maxAgeMs 안에 가져온 것이면 true. 렌더 함수의 순수성 규칙을 피하려고 여기 둔다. */
-export function isSnapshotFresh(key: string, maxAgeMs: number): boolean {
+export function isSnapshotFresh(ownerAccount: string, key: string, maxAgeMs: number): boolean {
   const row = getDb().select({ fetchedAt: officialSnapshots.fetchedAt })
-    .from(officialSnapshots).where(eq(officialSnapshots.key, key)).get();
+    .from(officialSnapshots)
+    .where(and(eq(officialSnapshots.ownerAccount, ownerAccount), eq(officialSnapshots.key, key))).get();
   return row !== undefined && Date.now() - row.fetchedAt.getTime() < maxAgeMs;
 }

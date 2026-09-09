@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { listTables, readTablePage } from "@/lib/db-viewer";
 import { getReadonlySqlite } from "@/db";
+import { currentOwnerSession } from "@/lib/session";
 
 export const metadata = { title: "데이터 조회" };
 
@@ -12,18 +14,22 @@ export default async function DbViewerPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  const session = await currentOwnerSession();
+  if (!session) redirect("/login");
+
   const params = await searchParams;
   const requestedTable = typeof params.table === "string" ? params.table : undefined;
   const requestedPage = typeof params.page === "string" ? Number.parseInt(params.page, 10) : 1;
 
   const db = getReadonlySqlite();
-  const tables = listTables(db);
+  const scope = { column: "owner_account", value: session.account };
+  const tables = listTables(db, scope);
   const selectedName = requestedTable ?? tables[0]?.name;
-  const tablePage = selectedName ? readTablePage(db, selectedName, requestedPage) : null;
+  const tablePage = selectedName ? readTablePage(db, selectedName, requestedPage, scope) : null;
 
   return (
     <div className="space-y-4">
-      <div><h2 className="text-xl font-semibold tracking-tight">데이터 조회</h2><p className="mt-1 text-sm text-muted-foreground">베이스캠프에 저장된 데이터를 확인만 할 수 있는 화면입니다. 여기서는 어떤 것도 수정되지 않습니다.</p></div>
+      <div><h2 className="text-xl font-semibold tracking-tight">데이터 조회</h2><p className="mt-1 text-sm text-muted-foreground">베이스캠프에 저장된 데이터를 확인만 할 수 있는 화면입니다. 여기서는 어떤 것도 수정되지 않습니다. 지금 로그인한 원장님 계정의 데이터만 보입니다.</p></div>
 
       <div className="flex flex-wrap gap-2">
         {tables.map((table) => (
