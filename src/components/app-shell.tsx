@@ -1,5 +1,5 @@
 import { GraduationCap, UserRound } from "lucide-react";
-import { ApprovalsLink } from "@/components/approvals-link";
+import { ConnectionProvider } from "@/components/connection-provider";
 import { Separator } from "@/components/ui/separator";
 import { NavItems } from "@/components/nav-items";
 import { SIDE_PANEL_HOST_ID } from "@/components/right-side-panel";
@@ -9,6 +9,7 @@ import type { AcademyProfile } from "@/lib/academy-profile";
 export function AppShell({ account, academy, children }: { account: string; academy: AcademyProfile | null; children: React.ReactNode }) {
   const academyName = academy?.name ?? null;
   return (
+    <ConnectionProvider>
     <div className="min-h-screen bg-muted/40 md:grid md:grid-cols-[248px_1fr]">
       <aside className="border-b bg-card md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
         <div className="flex h-16 items-center gap-3 px-5">
@@ -21,9 +22,6 @@ export function AppShell({ account, academy, children }: { account: string; acad
           <div className="min-w-0"><p className="truncate text-sm font-semibold">{academyName ?? "모두출첵 베이스캠프"}</p><p className="text-xs text-muted-foreground">AI 학원 관리시스템</p></div>
         </div>
         <Separator />
-        <div className="p-3 pb-0">
-          <ApprovalsLink />
-        </div>
         <NavItems />
         <div className="p-3 md:absolute md:inset-x-0 md:bottom-0">
           <Separator className="mb-3" />
@@ -42,5 +40,6 @@ export function AppShell({ account, academy, children }: { account: string; acad
         <div id={SIDE_PANEL_HOST_ID} className="sticky top-0 flex h-screen flex-none" />
       </main>
     </div>
+    </ConnectionProvider>
   );
 }

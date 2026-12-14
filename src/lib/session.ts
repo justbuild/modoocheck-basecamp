@@ -9,7 +9,6 @@ import { openString, sealString } from "./crypto";
 import { runtimeConfig } from "./env";
 
 export const SESSION_COOKIE = "basecamp_session";
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 export type OwnerSession = {
   id: string;
@@ -18,9 +17,12 @@ export type OwnerSession = {
   expiresAt: Date;
 };
 
-export async function createOwnerSession(account: string, ownerToken: string) {
+/**
+ * 원장 세션을 만든다. ownerToken은 모두출첵 원장 로그인 세션(길어도 6시간)이며
+ * Open API 키 관리(연결·허용 IP·권한)에만 쓴다. Basecamp 세션도 그 만료 시각에 함께 끝난다.
+ */
+export async function createOwnerSession(account: string, ownerToken: string, expiresAt: Date) {
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
   const id = randomUUID();
   const sealed = sealString(ownerToken, runtimeConfig().sessionKey);
   getDb().insert(sessions).values({

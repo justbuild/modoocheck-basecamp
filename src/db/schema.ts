@@ -1,4 +1,4 @@
-import { integer, index, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
@@ -17,9 +17,9 @@ export const appSettings = sqliteTable("app_settings", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 원장이 직접 실행한 공식 조회 결과의 표시용 스냅샷.
+// 공식 조회(Open API) 결과의 표시용 스냅샷.
 // request_id 컬럼에는 실행 추적용 UUID(executionId)가 들어간다.
-// 진실의 원천은 항상 모두출첵 Core이며, 이 테이블은 마지막 동기화 화면 캐시일 뿐이다.
+// 진실의 원천은 항상 모두출첵이며, 이 테이블은 마지막 동기화 화면 캐시일 뿐이다.
 // owner_account는 로그인 계정이며 한 PC를 여러 원장이 쓰더라도 서로의 캐시·사본을 보지 못하게 하는 범위 키다.
 export const officialSnapshots = sqliteTable("official_snapshots", {
   ownerAccount: text("owner_account").notNull(),
@@ -40,21 +40,17 @@ export const localAudit = sqliteTable("local_audit", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 학생 게시물 응답 우편함의 로컬 사본.
-// 진실의 원천은 Agent API의 응답 우편함(student_response)이며, 이 테이블은 회수(sync)로
-// 가져온 사본이다. body_json은 학생 페이지가 보낸 그대로 저장하고 여기서는 해석·채점하지
-// 않는다. 해석은 소비하는 기능이 자기 Zod 스키마로 검증한 뒤에만 한다 (publication-inbox.ts).
-// owner_account는 로그인 계정이며 한 PC를 여러 원장이 쓰더라도 서로의 캐시·사본을 보지 못하게 하는 범위 키다.
-export const publicationResponses = sqliteTable("publication_responses", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  ownerAccount: text("owner_account").notNull(),
-  publicationId: text("publication_id").notNull(),
-  responseId: integer("response_id").notNull(),
-  bodyJson: text("body_json").notNull(),
-  submittedAt: text("submitted_at").notNull(),
-  collectedAt: integer("collected_at", { mode: "timestamp_ms" }).notNull(),
-}, (table) => [
-  // 같은 응답을 두 번 회수해도 사본이 중복되지 않게 막는다.
-  uniqueIndex("publication_responses_pub_response_ux").on(table.publicationId, table.responseId),
-  index("publication_responses_owner_idx").on(table.ownerAccount, table.publicationId),
-]);
+// 이 컴퓨터가 쓰는 모두출첵 Open API 키. 키 원문은 AES-256-GCM 암호문으로만 저장한다.
+// registered_ip는 Basecamp가 "이 컴퓨터의 인터넷 주소"로 허용 IP에 등록해 둔 값이다.
+// 주소가 바뀌면 이 값만 새 주소로 바꿔 끼워, 다른 프로그램이 넣은 허용 IP는 건드리지 않는다.
+// owner_account는 로그인 계정이며 한 PC를 여러 원장이 쓰더라도 서로의 키를 쓰지 못하게 하는 범위 키다.
+export const apiConnections = sqliteTable("api_connections", {
+  ownerAccount: text("owner_account").primaryKey(),
+  keyPrefix: text("key_prefix").notNull(),
+  keyCiphertext: text("key_ciphertext").notNull(),
+  keyIv: text("key_iv").notNull(),
+  keyTag: text("key_tag").notNull(),
+  registeredIp: text("registered_ip"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

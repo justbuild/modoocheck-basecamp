@@ -11,8 +11,8 @@ const bodySchema = z.object({
 });
 
 /**
- * 원장이 화면에서 직접 실행하는 공식 데이터 작업(조회/변경).
- * 원장 본인의 조작이므로 승인 없이 upstream을 바로 호출하고 결과를 돌려준다.
+ * 화면이 실행하는 공식 데이터 작업(조회/변경).
+ * 허용 목록에 있는 작업만 연결된 API 키로 모두출첵 Open API를 호출하고 결과를 돌려준다.
  */
 export async function POST(request: Request) {
   try {

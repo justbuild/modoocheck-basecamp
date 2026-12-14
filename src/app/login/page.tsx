@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Bot, CheckCircle2, Database, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Database, ShieldCheck, Sparkles } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoginForm } from "@/components/login-form";
 import { currentOwnerSession } from "@/lib/session";
@@ -23,8 +23,8 @@ export default async function LoginPage() {
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             {[
-              [ShieldCheck, "원장 승인 후에만 변경"], [Database, "우리 학원 전용 데이터"],
-              [Bot, "AI 도우미와 함께"], [CheckCircle2, "모든 작업 기록 보관"],
+              [ShieldCheck, "허용한 권한 안에서만 동작"], [Database, "우리 학원 전용 데이터"],
+              [Sparkles, "AI와 함께 화면 확장"], [CheckCircle2, "모든 작업 기록 보관"],
             ].map(([Icon, label]) => (
               <div key={String(label)} className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
                 <Icon className="size-4 text-zinc-400" />{String(label)}

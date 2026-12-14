@@ -6,16 +6,20 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * 원장 직접 실행 흐름(입력 검증 → upstream 직접 호출 → 스냅샷 저장)을
- * upstream mock으로 검증한다. 실제 네트워크는 사용하지 않는다.
- * 원장 조작에는 승인 파이프라인이 없어야 한다 — agent-api mock 자체가 없다.
+ * 공식 작업 실행 흐름(연결된 API 키로 Open API 호출 → 조회 스냅샷 저장)을
+ * Open API mock으로 검증한다. 실제 네트워크는 사용하지 않는다.
  */
 const dbFile = "official-test.db";
+const STUDENT_ID = "c88515ccf5a011efa0cc0ae448ca5109";
 
-const callUpstream = vi.fn();
+const callOpenApi = vi.fn();
+const requireApiKey = vi.fn((account: string) => `key-of-${account}`);
 
-vi.mock("./upstream", () => ({
-  callUpstream: (...args: unknown[]) => callUpstream(...args),
+vi.mock("./open-api", () => ({
+  callOpenApi: (...args: unknown[]) => callOpenApi(...args),
+}));
+vi.mock("./connection", () => ({
+  requireApiKey: (account: string) => requireApiKey(account),
 }));
 vi.mock("./session", () => ({
   audit: vi.fn(),
@@ -38,22 +42,23 @@ afterAll(() => {
   }
 });
 
-describe("official direct execution", () => {
-  it("조회는 원장 토큰으로 upstream을 바로 부르고 스냅샷을 저장한다", async () => {
+describe("official execution", () => {
+  it("조회는 이 계정의 API 키로 Open API를 부르고 스냅샷을 저장한다", async () => {
     const { runOfficialOperation, readSnapshot } = await import("./official");
 
-    callUpstream.mockResolvedValueOnce([{ _id: 7, name: "월수금반", studentCount: 3 }]);
+    callOpenApi.mockResolvedValueOnce({ data: [{ id: "7", name: "월수금반", student_count: 3 }] });
     const view = await runOfficialOperation(session, "groups.list", {});
     expect(view).toMatchObject({ operation: "groups.list", kind: "READ", status: "EXECUTED" });
-    expect(callUpstream).toHaveBeenCalledWith("owner-token", {
+    // 원장 로그인 토큰이 아니라 연결된 API 키로 부른다.
+    expect(callOpenApi).toHaveBeenCalledWith("key-of-owner", {
       method: "GET",
-      path: "/service/groups",
+      path: "/groups",
       query: undefined,
       body: undefined,
     });
 
     const snapshot = readSnapshot("owner", "groups");
-    expect(snapshot?.data).toEqual([{ _id: 7, name: "월수금반", studentCount: 3 }]);
+    expect(snapshot?.data).toEqual([{ id: "7", name: "월수금반", student_count: 3 }]);
   });
 
   it("다른 계정의 스냅샷은 읽히지 않는다", async () => {
@@ -62,59 +67,62 @@ describe("official direct execution", () => {
     expect(readSnapshot("other-owner", "groups")).toBeNull();
   });
 
-  it("변경은 승인 없이 한 번의 upstream 호출로 실행되고 스냅샷을 만들지 않는다", async () => {
+  it("변경은 한 번의 호출로 실행되고 스냅샷을 만들지 않는다", async () => {
     const { runOfficialOperation } = await import("./official");
-    callUpstream.mockClear();
+    callOpenApi.mockClear();
 
-    callUpstream.mockResolvedValueOnce({ uuid: "s-1", name: "홍길동" });
-    // 입력은 이미 카탈로그 스키마가 upstream 연락처 계약 문자열로 변환한 뒤다.
-    const view = await runOfficialOperation(session, "students.create", {
-      body: { name: "홍길동", contacts: ["new:보호자:01012345678:1"] },
-    });
+    callOpenApi.mockResolvedValueOnce({ data: { id: STUDENT_ID, name: "홍길동" } });
+    const body = { name: "홍길동", contacts: [{ name: "보호자", phone: "01012345678" }] };
+    const view = await runOfficialOperation(session, "students.create", { body });
     expect(view).toMatchObject({ operation: "students.create", kind: "WRITE", status: "EXECUTED" });
     expect(view.data).toBeUndefined();
-    expect(callUpstream).toHaveBeenCalledTimes(1);
-    expect(callUpstream).toHaveBeenCalledWith("owner-token", {
-      method: "POST",
-      path: "/service/students",
-      query: undefined,
-      body: { name: "홍길동", contacts: ["new:보호자:01012345678:1"] },
-    });
+    expect(callOpenApi).toHaveBeenCalledTimes(1);
+    expect(callOpenApi).toHaveBeenCalledWith("key-of-owner", { method: "POST", path: "/students", query: undefined, body });
   });
 
   it("스냅샷 없는 조회(학생 상세)는 응답 데이터를 그대로 돌려준다", async () => {
     const { runOfficialOperation } = await import("./official");
-    callUpstream.mockClear();
+    callOpenApi.mockClear();
 
-    callUpstream.mockResolvedValueOnce({ uuid: "u-1", name: "홍길동", memo: "메모" });
-    const view = await runOfficialOperation(session, "students.detail", { params: { student_uuid: "u-1" } });
+    callOpenApi.mockResolvedValueOnce({ data: { id: STUDENT_ID, name: "홍길동", memo: "메모" } });
+    const view = await runOfficialOperation(session, "students.detail", { params: { student_id: STUDENT_ID } });
     expect(view).toMatchObject({ operation: "students.detail", kind: "READ", status: "EXECUTED" });
-    expect(view.data).toEqual({ uuid: "u-1", name: "홍길동", memo: "메모" });
-    expect(callUpstream).toHaveBeenCalledWith("owner-token", expect.objectContaining({
+    expect(view.data).toEqual({ id: STUDENT_ID, name: "홍길동", memo: "메모" });
+    expect(callOpenApi).toHaveBeenCalledWith("key-of-owner", expect.objectContaining({
       method: "GET",
-      path: "/service/students/u-1",
+      path: `/students/${STUDENT_ID}`,
     }));
   });
 
-  it("경로 매개변수를 URL에 안전하게 끼워 넣는다", async () => {
+  it("본문이 없는 응답(204, 삭제)도 실행 완료로 처리한다", async () => {
     const { runOfficialOperation } = await import("./official");
-    callUpstream.mockClear();
+    callOpenApi.mockClear();
 
-    callUpstream.mockResolvedValueOnce(null);
-    await runOfficialOperation(session, "groups.delete", { params: { groupId: "7" } });
-    expect(callUpstream).toHaveBeenCalledWith("owner-token", expect.objectContaining({
+    callOpenApi.mockResolvedValueOnce({ data: null });
+    const view = await runOfficialOperation(session, "groups.delete", { params: { group_id: "7" } });
+    expect(view.status).toBe("EXECUTED");
+    expect(callOpenApi).toHaveBeenCalledWith("key-of-owner", expect.objectContaining({
       method: "DELETE",
-      path: "/service/groups/7",
+      path: "/groups/7",
     }));
   });
 
-  it("upstream 실패는 그대로 던지고 스냅샷을 바꾸지 않는다", async () => {
+  it("Open API 실패는 그대로 던지고 스냅샷을 바꾸지 않는다", async () => {
     const { runOfficialOperation, readSnapshot } = await import("./official");
-    callUpstream.mockClear();
+    callOpenApi.mockClear();
 
     const before = readSnapshot("owner", "groups");
-    callUpstream.mockRejectedValueOnce(new Error("UPSTREAM_DOWN"));
-    await expect(runOfficialOperation(session, "groups.list", {})).rejects.toThrow("UPSTREAM_DOWN");
+    callOpenApi.mockRejectedValueOnce(new Error("IP_NOT_ALLOWED"));
+    await expect(runOfficialOperation(session, "groups.list", {})).rejects.toThrow("IP_NOT_ALLOWED");
     expect(readSnapshot("owner", "groups")?.data).toEqual(before?.data);
+  });
+
+  it("아직 연결 전이면 Open API를 부르지 않고 실패한다", async () => {
+    const { runOfficialOperation } = await import("./official");
+    callOpenApi.mockClear();
+
+    requireApiKey.mockImplementationOnce(() => { throw new Error("NOT_CONNECTED"); });
+    await expect(runOfficialOperation(session, "groups.list", {})).rejects.toThrow("NOT_CONNECTED");
+    expect(callOpenApi).not.toHaveBeenCalled();
   });
 });

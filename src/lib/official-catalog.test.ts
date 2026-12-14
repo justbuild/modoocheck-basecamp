@@ -4,13 +4,16 @@ import {
   groupRowSchema,
   isOfficialOperation,
   lastAttendanceByStudent,
+  OFFICIAL_OPERATIONS,
   officialOperation,
-  parseContact,
   parseSnapshotRows,
+  REQUIRED_SCOPES,
   resolveOperationPath,
   studentDetailSchema,
   studentRowSchema,
 } from "./official-catalog";
+
+const STUDENT_ID = "c88515ccf5a011efa0cc0ae448ca5109";
 
 describe("official operation allowlist", () => {
   it("허용 목록에 있는 작업만 통과시킨다", () => {
@@ -35,36 +38,57 @@ describe("official operation allowlist", () => {
     expect(() => input.parse({ body: { name: "" } })).toThrow();
   });
 
-  it("학생 등록은 연락처 1개를 upstream 계약 문자열로 변환한다", () => {
+  it("학생 등록은 Open API 형식의 연락처(이름·전화)를 받는다", () => {
     const input = officialOperation("students.create").input;
-    const parsed = input.parse({ body: { name: "홍길동", contactPhone: "01012345678" } }) as {
-      body: Record<string, unknown>;
-    };
-    expect(parsed.body.contacts).toEqual(["new:보호자:01012345678:1"]);
-    expect(parsed.body).not.toHaveProperty("contactPhone");
-    expect(() => input.parse({ body: { name: "홍길동", contactPhone: "010-1234-5678" } })).toThrow();
-    expect(() => input.parse({ body: { name: "홍길동", contactPhone: "" } })).toThrow();
-    expect(() => input.parse({ body: { name: "홍길동", contacts: ["01012345678"] } })).toThrow();
+    expect(() => input.parse({ body: { name: "홍길동", contacts: [{ name: "보호자", phone: "01012345678" }] } })).not.toThrow();
+    expect(() => input.parse({ body: { name: "홍길동", contacts: [{ phone: "010-1234-5678" }] } })).not.toThrow();
+    // 전화 형식이 틀리거나, 이름이 20자를 넘거나, 옛 형식(문자열 연락처)이면 거절한다.
+    expect(() => input.parse({ body: { name: "홍길동", contacts: [{ phone: "12345" }] } })).toThrow();
+    expect(() => input.parse({ body: { name: "가".repeat(21) } })).toThrow();
+    expect(() => input.parse({ body: { name: "홍길동", contacts: ["new:보호자:01012345678:1"] } })).toThrow();
+  });
+
+  it("출결 조회는 YYYY-MM-DD 기간을 요구한다", () => {
+    const input = officialOperation("attendances.list").input;
+    expect(() => input.parse({ query: { start_date: "2026-01-01", end_date: "2026-12-14" } })).not.toThrow();
+    expect(() => input.parse({ query: { start_date: "20260101", end_date: "20261214" } })).toThrow();
+    expect(() => input.parse({ query: { start_date: "2026-01-01" } })).toThrow();
+  });
+});
+
+describe("required scopes", () => {
+  it("작업 목록의 scope를 중복 없이 모은다", () => {
+    expect(REQUIRED_SCOPES).toEqual([
+      "attendances:read", "groups:read", "groups:write", "students:read", "students:write", "users:read",
+    ]);
+  });
+
+  it("조회 작업은 :read, 변경 작업은 :write 권한을 요구한다", () => {
+    for (const operation of Object.values(OFFICIAL_OPERATIONS)) {
+      expect(operation.scope.endsWith(operation.kind === "READ" ? ":read" : ":write")).toBe(true);
+    }
   });
 });
 
 describe("resolveOperationPath", () => {
   it("path 템플릿의 매개변수를 URL-인코딩해 치환한다", () => {
-    expect(resolveOperationPath("/service/groups/{groupId}", { groupId: "7" })).toBe("/service/groups/7");
-    expect(resolveOperationPath("/service/students/{student_uuid}", { student_uuid: "a/b" })).toBe("/service/students/a%2Fb");
-    expect(resolveOperationPath("/service/groups", {})).toBe("/service/groups");
+    expect(resolveOperationPath("/groups/{group_id}", { group_id: "7" })).toBe("/groups/7");
+    expect(resolveOperationPath("/students/{student_id}", { student_id: "a/b" })).toBe("/students/a%2Fb");
+    expect(resolveOperationPath("/groups", {})).toBe("/groups");
   });
 
   it("매개변수 값이 없으면 거절한다", () => {
-    expect(() => resolveOperationPath("/service/groups/{groupId}", {})).toThrow();
-    expect(() => resolveOperationPath("/service/groups/{groupId}", { groupId: "" })).toThrow();
+    expect(() => resolveOperationPath("/groups/{group_id}", {})).toThrow();
+    expect(() => resolveOperationPath("/groups/{group_id}", { group_id: "" })).toThrow();
   });
 
-  it("모든 허용 작업은 upstream 호출 정보를 갖는다", () => {
-    for (const id of ["students.list", "groups.list", "students.create", "students.update", "groups.create", "groups.update", "groups.delete"] as const) {
-      const operation = officialOperation(id);
+  it("모든 허용 작업은 Open API 호출 정보를 갖는다", () => {
+    for (const operation of Object.values(OFFICIAL_OPERATIONS)) {
       expect(operation.method).toMatch(/^(GET|POST|PATCH|DELETE)$/);
-      expect(operation.path.startsWith("/service/")).toBe(true);
+      // 경로는 /v1 뒤 부분만 적는다. 내부 주소(/service/...)를 쓰면 안 된다.
+      expect(operation.path.startsWith("/")).toBe(true);
+      expect(operation.path.startsWith("/service/")).toBe(false);
+      expect(operation.path.startsWith("/v1")).toBe(false);
     }
   });
 });
@@ -72,46 +96,47 @@ describe("resolveOperationPath", () => {
 describe("student detail parsing", () => {
   it("상세 응답에서 모르는 필드는 무시하고 필수 필드만 요구한다", () => {
     const parsed = studentDetailSchema.parse({
-      uuid: "u-1", name: "홍길동", groupNames: "월수금", memo: "메모", unknownField: 1,
+      id: STUDENT_ID, name: "홍길동", group_names: ["월수금"], memo: "메모", unknown_field: 1,
+      contacts: [{ id: "3", name: "어머니", phone: "01012345678" }],
     });
-    expect(parsed).toMatchObject({ uuid: "u-1", name: "홍길동" });
-    expect(() => studentDetailSchema.parse({ name: "uuid 없음" })).toThrow();
+    expect(parsed).toMatchObject({ id: STUDENT_ID, name: "홍길동", group_names: ["월수금"] });
+    expect(parsed.contacts).toEqual([{ id: "3", name: "어머니", phone: "01012345678" }]);
+    expect(() => studentDetailSchema.parse({ name: "id 없음" })).toThrow();
   });
 
-  it("학생 상세 조회 작업은 uuid 경로 매개변수만 받는다", () => {
+  it("연락처와 그룹이 빠진 응답은 빈 목록으로 채운다", () => {
+    const parsed = studentDetailSchema.parse({ id: STUDENT_ID, name: "홍길동" });
+    expect(parsed.contacts).toEqual([]);
+    expect(parsed.group_names).toEqual([]);
+  });
+
+  it("학생 상세 조회 작업은 student_id 경로 매개변수만 받는다", () => {
     const operation = officialOperation("students.detail");
     expect(operation).toMatchObject({ kind: "READ", snapshotKey: null, method: "GET" });
-    expect(() => operation.input.parse({ params: { student_uuid: "u-1" } })).not.toThrow();
+    expect(() => operation.input.parse({ params: { student_id: STUDENT_ID } })).not.toThrow();
     expect(() => operation.input.parse({ params: {} })).toThrow();
-    expect(() => operation.input.parse({ params: { student_uuid: "u-1" }, body: { name: "x" } })).toThrow();
-  });
-
-  it("연락처 문자열 id:이름:전화번호를 분리한다", () => {
-    expect(parseContact("3:어머니:01012345678")).toEqual({ name: "어머니", phone: "01012345678" });
-    expect(parseContact("아버지:01011112222")).toEqual({ name: "아버지", phone: "01011112222" });
-    expect(parseContact("01012345678")).toEqual({ name: "", phone: "01012345678" });
-    expect(parseContact("")).toBeNull();
-    expect(parseContact(null)).toBeNull();
+    expect(() => operation.input.parse({ params: { student_id: "../account" } })).toThrow();
+    expect(() => operation.input.parse({ params: { student_id: STUDENT_ID }, body: { name: "x" } })).toThrow();
   });
 });
 
 describe("snapshot row parsing", () => {
   it("모르는 필드가 있어도 학생 행을 통과시키고 깨진 행만 건너뛴다", () => {
     const rows = parseSnapshotRows([
-      { uuid: "u-1", name: "홍길동", groupNames: "월수금, 화목", schoolGrade: 3, unknownField: true },
-      { name: "uuid 없음" },
+      { id: STUDENT_ID, name: "홍길동", group_names: ["월수금", "화목"], school_grade: 3, unknown_field: true },
+      { name: "id 없음" },
       "문자열",
     ], studentRowSchema);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ uuid: "u-1", name: "홍길동" });
+    expect(rows[0]).toMatchObject({ id: STUDENT_ID, name: "홍길동", group_names: ["월수금", "화목"] });
   });
 
-  it("그룹 행은 _id와 name을 요구한다", () => {
+  it("그룹 행은 id와 name을 요구한다", () => {
     const rows = parseSnapshotRows([
-      { _id: 7, name: "월수금반", studentCount: 12 },
+      { id: "7", name: "월수금반", student_count: 12 },
       { name: "id 없음" },
     ], groupRowSchema);
-    expect(rows).toEqual([{ _id: 7, name: "월수금반", studentCount: 12 }]);
+    expect(rows).toEqual([{ id: "7", name: "월수금반", student_count: 12 }]);
   });
 
   it("배열이 아닌 스냅샷은 빈 목록으로 처리한다", () => {
@@ -132,23 +157,23 @@ describe("contactTail", () => {
 });
 
 describe("lastAttendanceByStudent", () => {
-  it("학생별 가장 최근 출석일을 고르고 결석(SKIP)은 제외한다", () => {
+  it("학생별 가장 최근 출석일을 고르고 결석(skip)은 제외한다", () => {
     const data = [
-      { studentUuid: "a", date: "20260810", type: "ENTER" },
-      { studentUuid: "a", date: "20260818", type: "EXIT" },
-      { studentUuid: "a", date: "20260820", type: "SKIP" },
-      { studentUuid: "b", date: 20260801, type: "enter" },
-      { studentUuid: "c", date: "20260820", type: "SKIP" },
+      { student_id: "a", date: "2026-08-10", type: "enter" },
+      { student_id: "a", date: "2026-08-18", type: "exit" },
+      { student_id: "a", date: "2026-08-20", type: "skip" },
+      { student_id: "b", date: "2026-08-01", type: "enter" },
+      { student_id: "c", date: "2026-08-20", type: "skip" },
     ];
     expect(lastAttendanceByStudent(data)).toEqual({ a: "2026-08-18", b: "2026-08-01" });
   });
 
   it("깨진 기록과 이상한 날짜는 걸러낸다", () => {
     const data = [
-      { studentUuid: "a", date: "오늘", type: "IN" },
-      { date: "20260820" },
+      { student_id: "a", date: "오늘", type: "enter" },
+      { date: "2026-08-20" },
       "문자열",
-      { studentUuid: "a", date: "20260819", type: "IN" },
+      { student_id: "a", date: "2026-08-19", type: "enter" },
     ];
     expect(lastAttendanceByStudent(data)).toEqual({ a: "2026-08-19" });
   });

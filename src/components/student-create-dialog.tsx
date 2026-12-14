@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { OfficialStatusLine } from "@/components/official-status-line";
 import { useOfficialRequest } from "@/components/use-official-request";
 
-/** 새 학생 등록 팝업을 여는 버튼. 원장 본인의 조작이므로 승인 절차가 없다. */
+/** 새 학생 등록 팝업을 여는 버튼. 등록하면 모두출첵 명단에 바로 추가된다. */
 export function StudentCreateDialog() {
   const { state, run, busy, reset } = useOfficialRequest();
   const [open, setOpen] = useState(false);
@@ -31,8 +31,8 @@ export function StudentCreateDialog() {
     const phone = contact.replace(/\D/g, "");
     if (!name.trim()) return setFormError("학생 이름을 입력해 주세요.");
     if (!phone) return setFormError("보호자나 학생 연락처를 입력해 주세요.");
-    if (phone.length < 9 || phone.length > 11) return setFormError("연락처는 숫자 9~11자리로 입력해 주세요. (예: 01012345678)");
-    const status = await run("students.create", { body: { name: name.trim(), contactPhone: phone } });
+    if (!/^0\d{8,10}$/.test(phone)) return setFormError("연락처는 0으로 시작하는 숫자 9~11자리로 입력해 주세요. (예: 01012345678)");
+    const status = await run("students.create", { body: { name: name.trim(), contacts: [{ name: "보호자", phone }] } });
     if (status === "EXECUTED") {
       setName("");
       setContact("");
@@ -47,7 +47,7 @@ export function StudentCreateDialog() {
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="student-name">이름</Label>
-            <Input id="student-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="홍길동" maxLength={50} disabled={busy} autoFocus />
+            <Input id="student-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="홍길동" maxLength={20} disabled={busy} autoFocus />
           </div>
           <div className="space-y-2">
             <Label htmlFor="student-contacts">연락처</Label>

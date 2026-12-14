@@ -4,19 +4,14 @@ import { useEffect, useState } from "react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { RightSidePanel } from "@/components/right-side-panel";
-import { parseContact, studentDetailSchema, type StudentDetail } from "@/lib/official-catalog";
+import { isConnectionProblem, notifyConnectionProblem } from "@/lib/connection-shared";
+import { formatYmdDot } from "@/lib/dates";
+import { studentDetailSchema, type StudentDetail } from "@/lib/official-catalog";
 
 type FetchState =
   | { phase: "loading" }
   | { phase: "error"; message: string }
   | { phase: "done"; student: StudentDetail };
-
-function formatDate(value: string | null | undefined) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium" }).format(date);
-}
 
 function formatGender(value: string | null | undefined) {
   if (!value) return null;
@@ -44,20 +39,21 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** 학생 상세정보 우측 패널. 열리는 즉시 upstream에서 최신 상세를 직접 조회한다. */
-export function StudentDetailPanel({ uuid, name, onClose }: { uuid: string; name: string; onClose: () => void }) {
+/** 학생 상세정보 우측 패널. 열리는 즉시 모두출첵에서 최신 상세를 조회한다. */
+export function StudentDetailPanel({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
   const [state, setState] = useState<FetchState>({ phase: "loading" });
 
-  // uuid change remounts this component via the parent's key prop, so the
+  // id change remounts this component via the parent's key prop, so the
   // initial "loading" state is always correct without a setState in the effect.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch(`/api/official/students/${encodeURIComponent(uuid)}`, { cache: "no-store" });
+        const response = await fetch(`/api/official/students/${encodeURIComponent(id)}`, { cache: "no-store" });
         const body = await response.json().catch(() => null);
         if (cancelled) return;
         if (!response.ok) {
+          if (isConnectionProblem(body?.error?.code)) notifyConnectionProblem();
           setState({ phase: "error", message: body?.error?.cause || "상세정보를 불러오지 못했습니다." });
           return;
         }
@@ -69,23 +65,16 @@ export function StudentDetailPanel({ uuid, name, onClose }: { uuid: string; name
     return () => {
       cancelled = true;
     };
-  }, [uuid]);
+  }, [id]);
 
   const student = state.phase === "done" ? state.student : null;
-  const groupNames = (student?.groupNames || student?.groupName || "")
-    .split(",").map((value) => value.trim()).filter(Boolean);
-  const contacts = student
-    ? [
-        { label: "기본", contact: parseContact(student.primaryContact) },
-        { label: "추가 1", contact: parseContact(student.secondContact) },
-        { label: "추가 2", contact: parseContact(student.thirdContact) },
-      ].filter((entry) => entry.contact)
-    : [];
+  const groupNames = student?.group_names ?? [];
+  const contacts = (student?.contacts ?? []).filter((contact) => contact.phone);
   const schoolLine = student
     ? [
-        student.schoolGrade != null && student.schoolGrade !== "" ? `${student.schoolGrade}학년` : null,
-        student.schoolClass ? `${student.schoolClass}반` : null,
-        student.schoolNumber != null && student.schoolNumber !== "" ? `${student.schoolNumber}번` : null,
+        student.school_grade != null ? `${student.school_grade}학년` : null,
+        student.school_class ? `${student.school_class}반` : null,
+        student.school_number != null ? `${student.school_number}번` : null,
       ].filter(Boolean).join(" ")
     : "";
 
@@ -95,7 +84,7 @@ export function StudentDetailPanel({ uuid, name, onClose }: { uuid: string; name
       title={
         <span className="flex items-center gap-2">
           {name}
-          {student?.isSleep ? <Badge variant="outline">휴원</Badge> : null}
+          {student?.is_resting ? <Badge variant="outline">휴원</Badge> : null}
         </span>
       }
     >
@@ -118,28 +107,28 @@ export function StudentDetailPanel({ uuid, name, onClose }: { uuid: string; name
                 : <span className="text-muted-foreground">미지정</span>}
             </MetaRow>
             <MetaRow label="학년/반">{schoolLine || <span className="text-muted-foreground">—</span>}</MetaRow>
-            {student.extraSchool ? <MetaRow label="학교">{student.extraSchool}</MetaRow> : null}
-            {formatDate(student.extraBirthday) ? <MetaRow label="생년월일">{formatDate(student.extraBirthday)}</MetaRow> : null}
-            {formatGender(student.extraGender) ? <MetaRow label="성별">{formatGender(student.extraGender)}</MetaRow> : null}
+            {student.school_name ? <MetaRow label="학교">{student.school_name}</MetaRow> : null}
+            {formatYmdDot(student.birthday) ? <MetaRow label="생년월일">{formatYmdDot(student.birthday)}</MetaRow> : null}
+            {formatGender(student.gender) ? <MetaRow label="성별">{formatGender(student.gender)}</MetaRow> : null}
           </Section>
 
           <Section title="연락처">
-            {student.extraPhone ? <MetaRow label="학생">{student.extraPhone}</MetaRow> : null}
-            {contacts.map(({ label, contact }) => (
-              <MetaRow key={label} label={label}>
-                {contact!.name ? `${contact!.name} · ` : ""}{contact!.phone}
+            {student.phone ? <MetaRow label="학생">{student.phone}</MetaRow> : null}
+            {contacts.map((contact, index) => (
+              <MetaRow key={contact.id} label={index === 0 ? "기본" : `추가 ${index}`}>
+                {contact.name ? `${contact.name} · ` : ""}{contact.phone}
               </MetaRow>
             ))}
-            {!student.extraPhone && contacts.length === 0 && (
+            {!student.phone && contacts.length === 0 && (
               <p className="text-sm text-muted-foreground">등록된 연락처가 없습니다.</p>
             )}
           </Section>
 
-          {(student.extraAddress || formatDate(student.extraInDate) || formatDate(student.extraOutDate)) && (
+          {(student.address || formatYmdDot(student.enrolled_date) || formatYmdDot(student.left_date)) && (
             <Section title="등원 정보">
-              {student.extraAddress ? <MetaRow label="주소">{student.extraAddress}</MetaRow> : null}
-              {formatDate(student.extraInDate) ? <MetaRow label="등원일">{formatDate(student.extraInDate)}</MetaRow> : null}
-              {formatDate(student.extraOutDate) ? <MetaRow label="퇴원일">{formatDate(student.extraOutDate)}</MetaRow> : null}
+              {student.address ? <MetaRow label="주소">{student.address}</MetaRow> : null}
+              {formatYmdDot(student.enrolled_date) ? <MetaRow label="등원일">{formatYmdDot(student.enrolled_date)}</MetaRow> : null}
+              {formatYmdDot(student.left_date) ? <MetaRow label="퇴원일">{formatYmdDot(student.left_date)}</MetaRow> : null}
             </Section>
           )}
 

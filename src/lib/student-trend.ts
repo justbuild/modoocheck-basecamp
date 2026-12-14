@@ -2,12 +2,11 @@ import { z } from "zod";
 
 /**
  * 월간 등록 학생 수 집계.
- * 학생 목록의 등록일(createdAt)을 기준으로 최근 N개월 각 월말 시점의
+ * 학생 목록의 등록일(created_at)을 기준으로 최근 N개월 각 월말 시점의
  * 누적 등록 학생 수를 만든다.
  */
 const studentRowSchema = z.object({
-  createdAt: z.string().optional(),
-  createdAtMs: z.number().nullish(),
+  created_at: z.string().nullish(),
 }).loose();
 export type MonthlyCount = {
   month: string; // YYYY-MM
@@ -25,11 +24,9 @@ export function addMonths(month: string, months: number): string {
 
 /** 학생 행에서 등록 연월(YYYY-MM)을 뽑는다. 알 수 없으면 null. */
 function createdMonth(row: z.infer<typeof studentRowSchema>): string | null {
-  if (row.createdAt && /^\d{4}-\d{2}-\d{2}/.test(row.createdAt)) {
-    return row.createdAt.slice(0, 7);
-  }
-  if (typeof row.createdAtMs === "number" && Number.isFinite(row.createdAtMs)) {
-    return new Date(row.createdAtMs).toISOString().slice(0, 7);
+  // created_at은 한국 시간대가 붙은 ISO 8601(예: 2026-12-07T10:00:00+09:00)이라 앞 7자가 곧 한국 기준 연월이다.
+  if (row.created_at && /^\d{4}-\d{2}-\d{2}/.test(row.created_at)) {
+    return row.created_at.slice(0, 7);
   }
   return null;
 }

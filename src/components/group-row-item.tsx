@@ -13,10 +13,9 @@ type Mode = "idle" | "rename" | "delete";
 
 /**
  * 그룹 목록의 한 행. 이름 변경·삭제를 팝업 없이 행 안에서 바로 처리한다.
- * 원장 본인의 조작이므로 승인 절차 없이 즉시 실행된다.
+ * 누르는 즉시 모두출첵에 반영된다.
  */
 export function GroupRowItem({ group }: { group: GroupRow }) {
-  const groupId = String(group._id);
   const name = group.name;
   const { state, run, busy, reset } = useOfficialRequest();
   const [mode, setMode] = useState<Mode>("idle");
@@ -28,12 +27,12 @@ export function GroupRowItem({ group }: { group: GroupRow }) {
   async function rename(event: React.FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
-    const status = await run("groups.update", { params: { groupId }, body: { name: trimmed } });
+    const status = await run("groups.update", { params: { group_id: group.id }, body: { name: trimmed } });
     if (status === "EXECUTED") setMode("idle");
   }
 
   async function remove() {
-    const status = await run("groups.delete", { params: { groupId } });
+    const status = await run("groups.delete", { params: { group_id: group.id } });
     if (status === "EXECUTED") setMode("idle");
   }
 
@@ -83,8 +82,8 @@ export function GroupRowItem({ group }: { group: GroupRow }) {
       ) : (
         <div className="flex items-center gap-3">
           <p className="min-w-0 flex-1 truncate text-sm font-medium">{name}</p>
-          {group.studentCount !== undefined && (
-            <Badge variant="secondary" className="shrink-0 tabular-nums">학생 {group.studentCount}명</Badge>
+          {group.student_count !== undefined && (
+            <Badge variant="secondary" className="shrink-0 tabular-nums">학생 {group.student_count}명</Badge>
           )}
           <div className="flex shrink-0 gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
             <Button

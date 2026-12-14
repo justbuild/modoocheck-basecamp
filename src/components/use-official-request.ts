@@ -2,11 +2,12 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isConnectionProblem, notifyConnectionProblem } from "@/lib/connection-shared";
 import { notifyOfficialDataChanged } from "@/lib/official-refresh";
 
 /**
- * 원장이 화면에서 직접 실행하는 공식 모두출첵 작업(조회/변경)을 보내는 훅.
- * 원장 본인의 조작은 승인 절차가 없으므로 요청 한 번으로 즉시 실행된다.
+ * 화면에서 공식 모두출첵 작업(조회/변경)을 보내는 훅. 요청 한 번으로 즉시 실행된다.
+ * 연결 문제(인터넷 주소 변경, 권한 부족 등)로 실패하면 연결 안내 창을 띄우게 알린다.
  */
 export type OfficialRunPhase = "idle" | "running" | "done" | "error";
 
@@ -37,6 +38,7 @@ export function useOfficialRequest() {
         });
         const body = await response.json().catch(() => null);
         if (!response.ok) {
+          if (isConnectionProblem(body?.error?.code)) notifyConnectionProblem();
           setState({ phase: "error", message: body?.error?.cause || "요청을 처리하지 못했습니다.", detail: body?.error?.resolution });
           return "ERROR";
         }

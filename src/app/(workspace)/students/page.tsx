@@ -6,7 +6,7 @@ import { StudentCreateDialog } from "@/components/student-create-dialog";
 import { GroupManagerButton } from "@/components/group-manager";
 import { StudentsTable } from "@/components/students-table";
 import { PageHeader } from "@/components/page-header";
-import { addDays, compactDate, seoulToday } from "@/lib/dates";
+import { addDays, seoulToday } from "@/lib/dates";
 import { isSnapshotFresh, readSnapshot } from "@/lib/official";
 import { currentOwnerSession } from "@/lib/session";
 import {
@@ -44,7 +44,8 @@ export default async function StudentsPage() {
     { operation: "groups.list" },
     ...(attendanceFresh ? [] : [{
       operation: "attendances.list",
-      request: { query: { startDate: compactDate(addDays(today, -365)), endDate: compactDate(addDays(today, 1)) } },
+      // 조회 기간은 최대 366일이다(오늘 포함 1년치).
+      request: { query: { start_date: addDays(today, -365), end_date: today } },
     }]),
   ];
 

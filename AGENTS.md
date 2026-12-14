@@ -17,60 +17,96 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 이 프로젝트가 무엇인가
 
 모두출첵(학원 출결·원비 관리 서비스) 위에 학원장이 자기 학원만의 기능을 얹는 **자체 관리시스템
-스타터**입니다. 공식 데이터(학생·출결·원비·공지)는 모두출첵 Core에 그대로 두고, Basecamp는
-안전한 중간 창구(BFF)와 자체 데이터 저장소 역할만 합니다.
+스타터**입니다. 공식 데이터(학생·출결·원비·공지)는 모두출첵에 그대로 두고, **모두출첵 Open API**로
+읽고 씁니다. Basecamp는 안전한 중간 창구(BFF)와 자체 데이터 저장소 역할만 합니다.
 
 ```text
-원장 브라우저 ──→ Basecamp BFF(/api/*) ──┬→ 모두출첵 Core (원장 직접 조작, upstream.ts)
-                                          └→ modoocheck5-agent-api (AI 작업·위임 작업, agent-api.ts)
+원장 브라우저 ──→ Basecamp BFF(/api/*) ──┬→ 모두출첵 Open API  (공식 데이터, API 키 — open-api.ts)
+                        │                 └→ 모두출첵 키 관리 주소 (원장 로그인·키 발급·허용 IP·권한 — key-admin.ts)
                         │
-                        └──→ Basecamp SQLite (세션 / 자체 데이터 / 스냅샷 / 로컬 감사)
+                        └──→ Basecamp SQLite (세션 / API 키(암호화) / 자체 데이터 / 스냅샷 / 로컬 감사)
 ```
+
+Open API의 기능 목록과 입력·출력은 아래 두 곳이 기준입니다. 추측하지 말고 여기서 확인합니다.
+
+- 기계가 읽는 명세(OpenAPI 3.1): `https://open-api.modoocheck.com/openapi.json`
+- 사람이 읽는 매뉴얼(오류 코드, 쓰기 규칙, 요청 한도, 키 관리): `https://open-api.modoocheck.com/guide`
 
 ## 절대 경계 (어기면 안 되는 규칙)
 
-1. **브라우저는 이 앱의 `/api/*`만 호출한다.** Client Component에서 Agent API나 모두출첵
-   Core를 직접 호출하지 않는다.
-2. **외부 호출 지점은 두 곳뿐이다.** 모두출첵 Core 직접 호출은 `src/lib/upstream.ts`,
-   Agent API 호출은 `src/lib/agent-api.ts`. 두 곳 모두 응답을 Zod로 검증한다. 다른 파일에서
-   `fetch`로 외부를 부르지 않는다.
-3. **두 가지 데이터 접근 경로를 혼동하지 않는다.**
-   - 원장이 Basecamp 화면에서 직접 누른 조회/변경 → 승인 절차 없이 원장 세션 토큰으로
-     upstream을 바로 호출 (`src/lib/official.ts` → `upstream.ts`).
-   - AI 위임 클라이언트(enrollment code로 등록된 외부 에이전트)의 작업 → Agent API의
-     요청 생성 → 원장 승인 → 1회 실행 계약을 반드시 거친다.
-   - 원장이 Basecamp에서 직접 요청한 범용 LLM 작업 → 원장 세션 토큰으로 Agent API의
-     `/v1/ai/jobs`를 호출한다. 이 경로는 위임 토큰이나 위임 승인 절차를 사용하지 않는다.
-4. **공식 데이터를 복제해 진실의 원천으로 만들지 않는다.** 학생·출결·원비·공지를 Basecamp DB에
+1. **브라우저는 이 앱의 `/api/*`만 호출한다.** Client Component에서 모두출첵을 직접 호출하지
+   않는다. (Open API는 브라우저에서 온 요청을 거절한다.)
+2. **외부 호출 지점은 두 곳뿐이다.** 공식 데이터는 `src/lib/open-api.ts`(API 키), 원장 로그인과
+   키 관리는 `src/lib/key-admin.ts`(원장 로그인 세션). 두 곳 모두 응답을 Zod로 검증한다. 다른
+   파일에서 `fetch`로 외부를 부르지 않는다. (이 컴퓨터의 공인 IP 확인만 `connection.ts`에 있다.)
+3. **두 자격증명의 쓰임을 섞지 않는다.**
+   - **API 키** → 공식 데이터 조회·변경 전부. 키가 허용한 권한(scope)과 허용 IP 안에서만 동작한다.
+   - **원장 로그인 세션** → 키 발급·갱신, 허용 IP·권한 변경에만 쓴다. 이 세션으로 학생·출결 같은
+     공식 데이터를 부르지 않는다. 모두출첵 내부 주소(`/service/...`)를 새로 부르지 않는다.
+4. **화면이 쓰는 공식 작업은 허용 목록에 있는 것뿐이다.** `src/lib/official-catalog.ts`의
+   `OFFICIAL_OPERATIONS`에 없는 작업은 BFF가 거절한다. 작업마다 필요한 권한(`scope`)을 적고,
+   Basecamp는 그 권한만 키에 요청한다. 쓰지 않는 권한을 미리 켜 두지 않는다.
+5. **경고가 필요한 권한은 원장이 경고를 확인한 뒤에만 켠다.** `teachers:write`, `devices:write`,
+   `tuitions:write`, `messages:send`가 그렇다(계정 삭제, 카드 결제 취소, 학부모 메시지 발송처럼
+   되돌릴 수 없는 일). 이 권한이 필요한 작업을 목록에 넣으면 연결 화면이 경고와 확인란을 보여 준다.
+   경고를 건너뛰는 코드(확인 없이 `acknowledged_scopes`를 채우는 코드)를 만들지 않는다.
+6. **허용 IP에는 모두출첵이 알려 준 이 컴퓨터의 주소만 넣는다.** 인터넷 주소가 바뀌면 모두출첵이
+   `403 IP_NOT_ALLOWED`와 함께 지금 주소(`details.client_ip`)를 알려 주고, 원장이 "이 컴퓨터
+   허용하기"를 누르면 그 주소를 등록한다. 브라우저가 보낸 주소나 임의의 주소·대역을 넣는 코드,
+   IP 제한을 우회하는 코드를 만들지 않는다. 원장 확인 없이 자동으로 등록하지도 않는다(키를 훔친
+   쪽이 스스로 허용 목록에 들어가는 길이 된다).
+7. **공식 데이터를 복제해 진실의 원천으로 만들지 않는다.** 학생·출결·원비·공지를 Basecamp DB에
    따로 저장해 관리하는 테이블을 만들지 않는다. `official_snapshots`는 표시용 캐시일 뿐이다.
-5. **비밀값을 남기지 않는다.** 원장 비밀번호, 원장 토큰 원문, enrollment code, locator, CSRF,
-   challenge, assertion, 위임 토큰을 로그·설정·로컬 감사·URL·localStorage 같은 영구 저장소에
-   절대 저장하지 않는다. 원장 비밀번호와 토큰 원문은 브라우저 상태에도 두지 않는다. 원장에게
-   보여줘야 하는 일회성 값(enrollment code, 승인 challenge)은 화면 메모리(React state)에만 잠시
-   두고, 만료하거나 화면을 떠나면 버린다. 원장 토큰은 AES-256-GCM으로 암호화해 SQLite에만 두고,
-   브라우저에는 의미 없는 HttpOnly 세션 id만 준다.
-6. **로컬 캐시·사본은 로그인 계정별로 분리한다.** `official_snapshots`·`publication_responses`처럼
+8. **비밀값을 남기지 않는다.** 원장 비밀번호, 원장 세션 토큰 원문, API 키 원문을 로그·설정·로컬
+   감사·URL·localStorage·브라우저 상태에 두지 않는다. 원장 세션 토큰과 API 키는 AES-256-GCM으로
+   암호화해 SQLite에만 두고(`sessions`, `api_connections`), 브라우저에는 의미 없는 HttpOnly 세션
+   id만 준다. 화면에는 키 앞부분(`key_prefix`)만 보여 준다.
+9. **로컬 캐시·사본은 로그인 계정별로 분리한다.** `official_snapshots`·`api_connections`처럼
    원장 데이터를 담는 로컬 테이블은 `owner_account` 컬럼을 갖고, 저장·조회 모두 현재 세션의
    계정을 조건으로 건다. 한 PC에서 다른 원장 계정으로 로그인하면 이전 계정의 데이터가 보이면
    안 된다. 새 로컬 테이블도 같은 규칙을 따른다.
-7. **호환성 레이어를 만들지 않는다.** 낡은 코드는 별칭이나 폴백을 남기지 말고 근원에서 고친다.
+10. **호환성 레이어를 만들지 않는다.** 낡은 코드는 별칭이나 폴백을 남기지 말고 근원에서 고친다.
 
 ## 코드 배치 지도
 
 | 위치 | 역할 |
 | --- | --- |
-| `src/app/(workspace)/` | 로그인 후 화면 (대시보드 · 학생관리 · 승인 · 설정). 새 화면은 여기에 추가 |
+| `src/app/(workspace)/` | 로그인 후 화면 (대시보드 · 학생관리 · 설정). 새 화면은 여기에 추가 |
 | `src/app/api/` | BFF Route Handler. 브라우저가 부르는 유일한 서버 진입점 |
 | `src/app/login/` | 원장 로그인 화면 |
 | `src/components/` | shadcn/ui 기반 화면 컴포넌트 |
 | `src/db/schema.ts` | Basecamp 자체 테이블 정의 (Drizzle) |
-| `src/lib/official-catalog.ts` | 화면이 쓸 수 있는 공식 작업 허용 목록 + 입력/스냅샷 스키마 |
-| `src/lib/official.ts` | 공식 작업 실행 파이프라인 (원장 직접 실행 + 조회 스냅샷 저장) |
-| `src/lib/upstream.ts` | 모두출첵 Core 직접 호출 클라이언트 (원장 세션 토큰) |
-| `src/lib/agent-api.ts` | Agent API typed client (원장용 LLM 작업 + AI 위임 작업 + 학생 게시물) |
-| `src/lib/publication-inbox.ts` | 학생 게시물 응답 우편함 회수 파이프라인 (로컬 사본 sync·조회·기능별 검증 분류) |
+| `src/lib/official-catalog.ts` | 화면이 쓸 수 있는 공식 작업 허용 목록 (Open API 경로·필요 권한·입력/응답 스키마) |
+| `src/lib/official.ts` | 공식 작업 실행 파이프라인 (API 키로 호출 + 조회 스냅샷 저장) |
+| `src/lib/open-api.ts` | 모두출첵 Open API 클라이언트 (API 키) |
+| `src/lib/open-api-messages.ts` | Open API 오류 코드 → 원장용 안내 문구 |
+| `src/lib/key-admin.ts` | 원장 로그인 + 키 관리 클라이언트 (원장 로그인 세션) |
+| `src/lib/connection.ts` | 연결 상태 판정, 연결(키 발급·갱신), 이 컴퓨터 주소 허용, 권한 추가 |
+| `src/lib/connection-shared.ts` | 연결 상태 형식·권한 한글 이름·경고 문구 (서버와 화면 공용) |
+| `src/components/connection-*.tsx` | 연결 안내 창(자동으로 뜸)과 설정 → 모두출첵 연결 화면 |
 | `src/lib/session.ts` | 원장 세션 생성/검증/폐기 + 로컬 감사(`audit`) |
 | `src/lib/crypto.ts` | AES-256-GCM 암호화 |
+
+## 모두출첵 연결이 동작하는 방식
+
+원장은 IP 주소나 키를 직접 다루지 않는다. 화면의 버튼만 누른다.
+
+| 상황 (`ConnectionStatus.state`) | 원장이 보는 것 | 버튼을 누르면 |
+| --- | --- | --- |
+| `needs_connect` (키 없음) | "모두출첵과 연결하기" | 필요한 권한 + 이 컴퓨터 주소로 키 발급, 암호화 저장 |
+| `needs_connect` (다른 곳에서 만든 키 있음) | 다른 프로그램이 멈춘다는 경고 + 확인란 | 새 키로 갱신 |
+| `ip_blocked` | "인터넷 주소가 바뀌었어요" | 모두출첵이 알려 준 새 주소를 허용 IP에 등록 (이 컴퓨터의 옛 주소만 교체) |
+| `scope_missing` | 새로 허용할 일 목록 (+ 필요하면 경고와 확인란) | 기존 권한에 더해 켬 |
+| `blocked` / `unreachable` | 사유 안내 | "다시 확인"만 가능 (구독 종료, 키 정지, 서버 장애) |
+
+- 안내 창은 `ConnectionProvider`(로그인 후 화면 전체를 감쌈)가 띄운다. 화면을 열 때, 그리고
+  공식 데이터 요청이 연결 문제로 실패했을 때 상태를 다시 확인한다.
+- 화면에서 공식 데이터를 부를 때는 `useOfficialRequest` 훅을 쓴다. 이 훅이 연결 문제를 알아서
+  신호한다. 직접 `fetch`로 BFF를 부르는 화면은 실패 응답의 `error.code`를
+  `isConnectionProblem()`으로 확인해 `notifyConnectionProblem()`을 호출한다
+  (`student-detail-panel.tsx` 참고).
+- 연결이 풀리면 `notifyOfficialDataChanged()` + `router.refresh()`로 열린 화면이 새로 불러와진다.
+- 원장 로그인 세션은 길어도 6시간이다. 끝나면 로그인 화면으로 돌아가고, 다시 로그인하면 이어진다.
 
 ## UI/UX 가이드
 
@@ -95,11 +131,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `border-zinc-200` | `border-border` | 경계선 |
 | `text-zinc-700` 등 보조 글자 | `text-muted-foreground` | 덜 중요한 글자 |
 
-예외로 하드코딩 색을 유지하는 곳은 세 군데뿐이다. 이유를 주석으로 남긴다.
+예외로 하드코딩 색을 유지하는 곳은 두 군데뿐이다. 이유를 주석으로 남긴다.
 
 - 로그인 화면 왼쪽 다크 소개 패널 (의도된 브랜드 다크 디자인)
-- 대시보드의 amber 온볼딩 카드 (눈에 띄어야 할 안내)
-- 승인 대기 개수의 red 배지 (긴급 신호)
+- 성공 상태 문구의 emerald (`OfficialStatusLine`, 연결 안내 창)
 
 ### 2. 페이지 헤더는 PageHeader로 통일한다
 
@@ -160,9 +195,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ### 7. 문구 톤
 
 - 버튼·안내·오류 문구는 쉬운 한국어로 짧게 쓴다. 전문용어가 필요하면 바로 풀어쓴다
-  (예: "등록 코드(일회용 연결 암호)").
-- 버튼 문구는 동작이 바로 읽히게 쓴다 ("저장", "등록 코드 발급"). 처리 중에는 "…중"을 붙인다
-  ("발급 중…").
+  (예: "연결 키(이 컴퓨터가 모두출첵에 접속할 때 쓰는 열쇠)").
+- 버튼 문구는 동작이 바로 읽히게 쓴다 ("저장", "이 컴퓨터 허용하기"). 처리 중에는 "…중"을 붙인다
+  ("허용하는 중…").
+- 화면에 API 칸 이름(`is_resting`, `group_id`)이나 권한 이름(`students:read`)을 그대로 보여 주지
+  않는다. 우리말로 바꾼다 (권한은 `scopeLabel()` 사용).
 - 원장님을 부를 때는 "원장님"으로 통일한다.
 
 
@@ -174,7 +211,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 2. `npm run db:generate`로 migration 파일을 만들고 **함께 커밋**한다.
 3. `npm run db:migrate`로 적용한다.
 4. 조회/저장은 세션 검증을 거친 Server Component 또는 `/api/*` Route Handler에서만 한다.
-5. 공식 학생과 연결할 때는 학생 uuid만 참조로 저장한다. 이름·전화번호 등 공식 필드를 복제하지
+5. 공식 학생과 연결할 때는 학생 `id`만 참조로 저장한다. 이름·전화번호 등 공식 필드를 복제하지
    않는다.
 
 ### 2. 새 화면 추가
@@ -186,104 +223,54 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ### 3. 새 공식 데이터 작업 추가 (조회·변경)
 
-1. Agent API 문서(`GET {BASECAMP_AGENT_API_BASE}/v1/docs`)에서 endpoint를 확인한다. URL을
-   하드코딩하지 않는다.
-2. `src/lib/official-catalog.ts`의 `OFFICIAL_OPERATIONS`에 작업을 등록한다 (method, path,
-   kind READ/WRITE, 입력 스키마, 조회면 snapshotKey).
+1. 명세(`https://open-api.modoocheck.com/openapi.json`)에서 기능을 찾아 경로, 입력, 응답,
+   필요한 권한(scope), 부수 효과, `Idempotency-Key required` 표시를 확인한다. 명세에 없는 기능은
+   만들 수 없다고 원장님께 말한다. 내부 주소(`/service/...`)로 돌아가지 않는다.
+2. `src/lib/official-catalog.ts`의 `OFFICIAL_OPERATIONS`에 작업을 등록한다 (method, `/v1` 뒤의
+   path, kind READ/WRITE, **scope**, 입력 스키마, 조회면 snapshotKey). 칸 이름은 명세 그대로
+   `snake_case`로 쓰고, 입력 스키마는 `.strict()`로 닫는다(명세에 없는 칸은 Open API가 400으로
+   거절한다).
 3. 응답 파싱 스키마는 `.loose()`로 필요한 필드만 좁혀 통과시킨다. 알 수 없는 필드에 의존하지
    않는다.
-4. 화면은 `/api/official/requests` 등 기존 BFF 경로를 통해 실행한다.
-5. 조회 스냅샷은 캐시다. 오래됐으면 다시 동기화하면 되고, 알 수 없는 상태(`UNKNOWN`)를
-   자동 재시도하지 않는다.
+4. 화면은 `useOfficialRequest` 훅(`/api/official/requests`)을 통해 실행한다.
+5. 새 권한이 필요해지면 따로 할 일은 없다. 연결 화면이 "권한을 추가해야 해요"를 스스로 안내한다.
+   경고가 필요한 권한이면 `connection-shared.ts`의 `SCOPE_CONSENT_WARNINGS`에 매뉴얼의 경고
+   문구가 있는지 확인한다.
+6. 아래 "Open API 사용 규칙"을 지킨다.
 
-## 원장용 범용 LLM API
+### Open API 사용 규칙
 
-### 어떤 용도인가
-
-Agent API는 원장이 모두출첵 API 키나 LLM 제공사의 API 키를 직접 관리하지 않고도 AI 기능을
-사용할 수 있도록 범용 비동기 LLM 작업 기능을 제공한다. 플랫폼 서버만 OpenRouter 키를
-보관하며, Basecamp와 브라우저에는 키·제공사 내부 정보·실제 모델 ID를 노출하지 않는다.
-
-이 기능은 다음과 같이 처리가 오래 걸리거나 이미지가 필요한 AI 기능의 기반으로 사용한다.
-
-- 문서·상담 내용 요약 및 분류
-- 안내문·보고서 초안 생성
-- 구조화된 JSON 결과 생성
-- 사진이나 스캔 이미지를 포함한 분석
-- 추후 별도 명세로 추가할 답안지 채점 등의 학원 업무 자동화
-
-Agent API는 학원 업무에 사용할 프롬프트를 대신 결정하지 않는다. 프롬프트와 결과 해석 규칙은
-Basecamp 기능이 관리한다. 자동 채점·과금 정책·플랜별 사용 한도는 범용 API 자체와 분리된
-후속 기능이다.
-
-### 제공 대상과 비용 안내
-
-- 현재는 **활성 상태인 모두출첵 구독자에게 무료로 제공**한다.
-- 현재 버전도 작업별 입력·출력 토큰 사용량을 기록한다.
-- 무료 제공은 영구 보장 조건이 아니다. 실제 사용량과 운영 비용에 따라 추후 별도 요금,
-  사용량 기반 과금, 플랜별 한도 또는 초과 사용 제한이 적용될 수 있다.
-- 사용자 화면에 이 기능을 노출할 때는 현재 무료 제공 대상과 향후 비용이 발생할 수 있다는
-  내용을 숨기지 말고 쉽게 안내한다.
-- 향후 과금 정책이 추가되더라도 Basecamp가 LLM API 키를 보관하거나 직접 비용을 계산하지
-  않는다. 플랫폼이 기록한 사용량과 서버 정책을 진실의 원천으로 사용한다.
-
-### 공개 API
-
-| API | 역할 |
+| 항목 | 규칙 |
 | --- | --- |
-| `POST /v1/ai/jobs` | AI 작업을 접수하고 `{ job_id }`를 받는다 |
-| `GET /v1/ai/jobs/:id/events` | SSE로 queued/running/완료 상태와 heartbeat를 받는다 |
-| `GET /v1/ai/jobs/:id` | 연결이 끊겼을 때 상태를 복구하거나 최종 결과를 조회한다 |
+| 식별자 | 항상 문자열 `id`. 다른 것을 가리킬 때는 `<대상>_id`, `<대상>_ids` |
+| 날짜·시각 | 날짜 `YYYY-MM-DD`, 월 `YYYY-MM`, 시각은 한국 시간대가 붙은 ISO 8601 (`_at`으로 끝남) |
+| 금액 | 정수, 원 단위 |
+| 목록 조건 | 쉼표로 구분 (`callOpenApi`에 배열을 넘기면 알아서 이어 붙인다) |
+| 성공 응답 | 조회 200, 등록 201, 삭제·결과 없는 수정 204(본문 없음 → `data: null`) |
+| 요청 한도 | 키마다 1분 120번. 넘으면 `429 RATE_LIMITED`. 목록을 반복해서 부르지 말고 스냅샷을 쓴다 |
+| 기간 제한 | 출결 조회는 한 번에 최대 366일. 넘으면 `422 BUSINESS_RULE_VIOLATION` |
 
-모델은 외부에 실제 모델명을 노출하지 않고 `standard` 또는 `vision` tier로 요청한다.
-현재 플랫폼은 OpenRouter를 통해 여러 제공사의 모델을 교체·시험할 수 있지만, Basecamp 코드는
-특정 제공사나 모델 ID에 의존하면 안 된다.
-
-### Basecamp에서 사용하는 순서
-
-1. 브라우저는 Basecamp의 `/api/*` Route Handler만 호출한다.
-2. Route Handler는 Basecamp 세션을 검증하고 복호화한 원장 세션 토큰을 서버 안에서만 사용한다.
-3. `src/lib/agent-api.ts`가 원장 토큰을 `x-access-token` 헤더로 넣어
-   `POST /v1/ai/jobs`를 호출한다.
-4. 요청에는 기능이 관리하는 `purpose`, `model_tier`, `messages`를 넣는다. 결과 형식이 정해져
-   있으면 지원 범위 안의 `output_schema`를 함께 보낸다.
-5. 화면은 Basecamp BFF를 통해 SSE 상태를 중계받는다. 브라우저가 Agent API에 직접 연결하면
-   안 된다.
-6. SSE 연결이 끊기거나 페이지를 다시 열었으면 `GET /v1/ai/jobs/:id`로 상태를 복구한다.
-7. 완료 결과는 기능별 Zod 스키마로 다시 검증한 뒤 화면에 사용한다.
-
-### 요청 규칙
-
-- `standard` tier에는 이미지를 보내지 않는다.
-- 이미지가 필요하면 `vision` tier를 사용한다.
-- 이미지는 장당 최대 5MiB, 최대 4장, 전체 최대 15MiB다.
-- 전체 POST 본문은 25MiB를 넘지 않는다.
-- 한 원장은 동시에 최대 10개의 활성 작업을 가질 수 있다.
-- 요청은 원장당 분당 60회로 제한된다.
-- 구조화된 결과의 `output_schema`는 객체 루트, 명시적인 `required`,
-  `additionalProperties: false`를 사용하는 제한된 비재귀 JSON Schema만 허용한다.
-
-### 반드시 지킬 보안 경계
-
-- OpenRouter 키나 다른 LLM 제공사 키를 Basecamp 환경변수·DB·브라우저·로그에 복사하지 않는다.
-- 위임용 Bearer 토큰으로 `/v1/ai/jobs`를 호출하지 않는다. 이 API는 원장 세션 토큰 전용이다.
-- 원장 토큰, 프롬프트의 민감 정보, 이미지 원문을 URL이나 로그에 남기지 않는다.
-- Agent API 응답에서 제공사명이나 모델 ID를 추측해 화면 계약으로 만들지 않는다.
-- SSE를 유일한 상태 저장소로 취급하지 않는다. 작업 DB가 진실의 원천이므로 연결이 끊기면
-  GET 조회로 복구한다.
-- `429`를 받으면 `Retry-After`를 따르고, 무제한 자동 재시도를 만들지 않는다.
-- 실패 결과의 `error.code`, `cause`, `resolution`은 사용자에게 쉬운 말로 안내하되 내부 오류나
-  원본 제공사 응답을 추가로 노출하지 않는다.
+- **쓰기 요청을 자동으로 다시 보내지 않는다.** 시간 초과·연결 오류·5xx가 나면 반영됐을 수도 있다.
+  먼저 조회해서 확인한다. 학생·그룹 등록은 다시 보내면 중복으로 만들어진다.
+- 명세에 **Idempotency-Key required**로 표시된 기능(메시지·푸시 발송, 출결 기록, 원비 쓰기 전부,
+  선생님 삭제·비밀번호 초기화, 기기 연결 끊기)은 `callOpenApi`의 `idempotencyKey`에 요청마다
+  새 고유값을 넣는다. 같은 버튼을 두 번 눌러도 한 번만 실행되게 하려는 것이다.
+- **모두출첵 밖의 사람에게 닿는 기능**(학부모 알림톡·문자, 카드 결제 취소, 기기 푸시, 선생님 계정
+  생성·삭제)을 화면에 넣을 때는 실행 전에 무슨 일이 일어나는지 쉬운 말로 보여 주고 확인을 받는다.
+  되돌릴 수 없다는 점과 발송 비용을 숨기지 않는다.
+- 오류는 `error.code`로 판단한다. `message` 문구는 바뀔 수 있다. 원장에게 보여 줄 문구는
+  `open-api-messages.ts`에 코드별로 둔다.
+- 응답에는 미성년 학생과 보호자의 개인정보가 들어 있다. 응답 전체를 로그로 남기지 않는다.
+- 바뀐 내용을 알려 주는 기능(웹훅)은 없다. 최신 상태가 필요하면 목록을 다시 읽는다.
 
 ## 케이스별 가이드 (필요할 때만 읽는 상세 지침)
 
 이 파일에는 모든 작업에 해당하는 규칙만 남긴다. 특정 기능 유형에만 해당하는 상세 지침은
-`docs/guides/`에 파일로 분리되어 있다. 매 세션 전부 읽을 필요는 없고, **아래 표에서 지금
-요청과 맞는 가이드를 찾아 작업 시작 전에 그 파일 전체를 읽는다.**
+`docs/guides/<이름>.md`로 분리하고 아래 표에 등록한다. 매 세션 전부 읽을 필요는 없고, **표에서
+지금 요청과 맞는 가이드를 찾아 작업 시작 전에 그 파일 전체를 읽는다.** 아직 등록된 가이드는 없다.
 
 | 요청이 이런 내용이면 | 먼저 읽을 가이드 |
 | --- | --- |
-| 학생별 맞춤 퀴즈, 문제 생성, 오답 분석, 수업자료·문제지(A4 인쇄) | `docs/guides/learning-content.md` |
 
 가이드 운영 규칙:
 
@@ -325,7 +312,10 @@ Basecamp 기능이 관리한다. 자동 채점·과금 정책·플랜별 사용 
 
 ## 사용자 응대 원칙
 
-- 원장이 요청한 기능이 절대 경계(공식 데이터 복제, 비밀값 저장, 브라우저 직접 호출)를 어기면,
+- 원장이 요청한 기능이 절대 경계(공식 데이터 복제, 비밀값 저장, 브라우저 직접 호출, IP 제한
+  우회, 경고 없는 권한 확대)를 어기면,
   왜 안 되는지 한 번 쉽게 설명하고 경계 안에서 되는 대안을 제시한다.
+- 원장이 요청한 기능이 Open API 명세에 없으면 "지금 Open API로는 할 수 없다"고 분명히 말한다.
+  비슷해 보이는 다른 기능으로 몰래 바꿔 만들지 않는다.
 - 파괴적인 작업(테이블 삭제, migration 되돌리기, 데이터 삭제)은 실행 전에 반드시 확인을 받는다.
 - 변경을 마치면 무엇이 어떻게 바뀌었는지 비전공자 눈높이로 요약해 준다.

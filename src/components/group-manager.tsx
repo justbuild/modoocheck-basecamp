@@ -115,7 +115,7 @@ function GroupManager({ groups }: { groups: GroupRow[] }) {
             </p>
           ) : (
             <ul className="space-y-1">
-              {visible.map((group) => <GroupRowItem key={String(group._id)} group={group} />)}
+              {visible.map((group) => <GroupRowItem key={group.id} group={group} />)}
             </ul>
           )}
         </div>

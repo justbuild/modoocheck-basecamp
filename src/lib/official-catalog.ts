@@ -2,126 +2,145 @@ import { z } from "zod";
 
 /**
  * Basecamp 화면이 사용할 수 있는 공식 모두출첵 작업의 허용 목록.
- * 원장이 화면에서 직접 조작하는 작업이므로 원장 세션 토큰으로 upstream을 바로 부른다.
- * (AI 위임 클라이언트의 작업만 agent-api 승인 계약을 거친다.)
- * 여기에 없는 작업은 BFF가 거절한다.
+ * 모든 작업은 모두출첵 Open API(https://open-api.modoocheck.com/docs)의 기능 하나에 대응하고,
+ * 원장이 연결한 API 키로 호출된다. 여기에 없는 작업은 BFF가 거절한다.
+ *
+ * 작업마다 `scope`(필요한 키 권한)를 적는다. 이 목록의 scope를 모은 것이 Basecamp가 키에
+ * 요구하는 권한이며(REQUIRED_SCOPES), 키에 없으면 연결 화면이 "권한 추가"를 안내한다.
+ * 입력·응답의 칸 이름은 Open API 명세 그대로 snake_case를 쓴다.
  */
-const idLike = z.union([z.string().max(64), z.number().int()]);
+const studentId = z.string().regex(/^[0-9a-fA-F-]{32,36}$/);
+const groupId = z.string().regex(/^[1-9][0-9]{0,9}$/);
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const OFFICIAL_OPERATIONS = {
+  "account.get": {
+    kind: "READ",
+    scope: "users:read",
+    snapshotKey: null,
+    method: "GET",
+    path: "/account",
+    input: z.object({}).strict(),
+  },
   "students.list": {
     kind: "READ",
+    scope: "students:read",
     snapshotKey: "students",
     method: "GET",
-    path: "/service/students/view/plain",
+    path: "/students",
     input: z.object({
       query: z.object({
-        sleep: z.enum(["0", "1"]).optional(),
-        groupId: z.string().max(200).optional(),
+        is_resting: z.boolean().optional(),
+        group_id: groupId.optional(),
         sort: z.enum(["name", "grade"]).optional(),
       }).strict().optional(),
     }).strict(),
   },
   "groups.list": {
     kind: "READ",
+    scope: "groups:read",
     snapshotKey: "groups",
     method: "GET",
-    path: "/service/groups",
+    path: "/groups",
     input: z.object({
       query: z.object({}).strict().optional(),
     }).strict(),
   },
   "attendances.list": {
     kind: "READ",
+    scope: "attendances:read",
     snapshotKey: "attendances",
     method: "GET",
-    path: "/service/attendances/view/plain",
+    path: "/attendances",
     input: z.object({
-      query: z.object({
-        startDate: z.string().regex(/^\d{8}$/),
-        endDate: z.string().regex(/^\d{8}$/),
-      }).strict(),
+      // 한 번에 조회할 수 있는 기간은 최대 366일이다.
+      query: z.object({ start_date: ymd, end_date: ymd }).strict(),
     }).strict(),
   },
   "students.detail": {
     kind: "READ",
+    scope: "students:read",
     snapshotKey: null,
     method: "GET",
-    path: "/service/students/{student_uuid}",
+    path: "/students/{student_id}",
     input: z.object({
-      params: z.object({ student_uuid: z.string().min(1).max(64) }).strict(),
+      params: z.object({ student_id: studentId }).strict(),
     }).strict(),
   },
   "students.create": {
     kind: "WRITE",
+    scope: "students:write",
     snapshotKey: null,
     method: "POST",
-    path: "/service/students",
+    path: "/students",
     input: z.object({
       body: z.object({
-        name: z.string().min(1).max(50),
-        // 화면은 보호자 연락처 1개(숫자만)를 받는다.
-        contactPhone: z.string().regex(/^\d{9,11}$/),
-        groupId: z.number().int().nullable().optional(),
-        schoolGrade: idLike.nullable().optional(),
-        schoolClass: z.string().nullable().optional(),
-        schoolNumber: idLike.nullable().optional(),
-      }).strict().transform(({ contactPhone, ...rest }) => ({
-        ...rest,
-        // upstream 연락처 계약: "id:이름:전화:활성" 문자열. 신규 등록은 id가 "new"다.
-        // 전화번호만 보내면 upstream이 필드를 잘못 쪼개 등록이 실패한다.
-        contacts: [`new:보호자:${contactPhone}:1`],
-      })),
+        name: z.string().min(1).max(20),
+        contacts: z.array(z.object({
+          name: z.string().regex(/^[^:]+$/).max(20).optional(),
+          phone: z.string().regex(/^0[0-9]{1,2}-?[0-9]{3,4}-?[0-9]{4}$/),
+        }).strict()).max(3).optional(),
+        group_id: groupId.nullable().optional(),
+        school_grade: z.number().int().min(1).max(99).nullable().optional(),
+        school_class: z.string().max(10).nullable().optional(),
+        school_number: z.number().int().min(1).max(9999).nullable().optional(),
+      }).strict(),
     }).strict(),
   },
   "students.update": {
     kind: "WRITE",
+    scope: "students:write",
     snapshotKey: null,
     method: "PATCH",
-    path: "/service/students/{student_uuid}",
+    path: "/students/{student_id}",
     input: z.object({
-      params: z.object({ student_uuid: z.string().min(1).max(64) }).strict(),
+      params: z.object({ student_id: studentId }).strict(),
       body: z.object({
-        body: z.object({
-          name: z.string().min(1).max(50).optional(),
-          groupId: idLike.nullable().optional(),
-          groupIds: z.array(idLike).max(50).optional(),
-          isSleep: z.number().int().min(0).max(1).optional(),
-        }).strict(),
+        name: z.string().min(1).max(20).optional(),
+        group_ids: z.array(groupId).max(50).optional(),
+        is_resting: z.boolean().optional(),
       }).strict(),
     }).strict(),
   },
   "groups.create": {
     kind: "WRITE",
+    scope: "groups:write",
     snapshotKey: null,
     method: "POST",
-    path: "/service/groups",
+    path: "/groups",
     input: z.object({
       body: z.object({ name: z.string().min(1).max(100) }).strict(),
     }).strict(),
   },
   "groups.update": {
     kind: "WRITE",
+    scope: "groups:write",
     snapshotKey: null,
     method: "PATCH",
-    path: "/service/groups/{groupId}",
+    path: "/groups/{group_id}",
     input: z.object({
-      params: z.object({ groupId: z.string().min(1).max(32) }).strict(),
+      params: z.object({ group_id: groupId }).strict(),
       body: z.object({ name: z.string().min(1).max(100) }).strict(),
     }).strict(),
   },
   "groups.delete": {
     kind: "WRITE",
+    scope: "groups:write",
     snapshotKey: null,
     method: "DELETE",
-    path: "/service/groups/{groupId}",
+    path: "/groups/{group_id}",
     input: z.object({
-      params: z.object({ groupId: z.string().min(1).max(32) }).strict(),
+      params: z.object({ group_id: groupId }).strict(),
     }).strict(),
   },
 } as const;
 
 export type OfficialOperationId = keyof typeof OFFICIAL_OPERATIONS;
+
+/** Basecamp가 API 키에 요구하는 권한 전체. 작업 목록의 scope에서 자동으로 모은다. */
+export const REQUIRED_SCOPES: string[] = [
+  ...new Set(Object.values(OFFICIAL_OPERATIONS).map((operation) => operation.scope)),
+].sort();
 
 export function isOfficialOperation(value: string): value is OfficialOperationId {
   return Object.hasOwn(OFFICIAL_OPERATIONS, value);
@@ -144,16 +163,12 @@ export function resolveOperationPath(template: string, params: Record<string, un
 
 /** 학생 목록 스냅샷 항목 — 알 수 없는 필드는 무시하고 표시에 필요한 것만 통과시킨다. */
 export const studentRowSchema = z.object({
-  uuid: z.string(),
+  id: z.string(),
   name: z.string(),
-  groupId: z.number().int().nullish(),
-  groupNames: z.string().nullish(),
-  groupName: z.string().nullish(),
-  schoolGrade: z.union([z.number().int(), z.string()]).nullish(),
-  schoolClass: z.string().nullish(),
-  schoolNumber: z.union([z.number().int(), z.string()]).nullish(),
-  primaryContactPhone: z.string().nullish(),
-  createdAt: z.string().nullish(),
+  is_resting: z.boolean().optional(),
+  group_names: z.array(z.string()).default([]),
+  primary_contact_phone: z.string().nullish(),
+  created_at: z.string().nullish(),
 }).loose();
 export type StudentRow = z.infer<typeof studentRowSchema>;
 
@@ -164,16 +179,16 @@ export function contactTail(phone: string | null | undefined): string | null {
   return digits.length > 0 ? digits.slice(-4) : null;
 }
 
-/** 출결 기록 스냅샷 항목. */
+/** 출결 기록 스냅샷 항목. type은 enter(등원)·exit(하원)·skip(결석). */
 export const attendanceRecordSchema = z.object({
-  studentUuid: z.string(),
-  date: z.union([z.string(), z.number()]),
+  student_id: z.string(),
+  date: ymd,
   type: z.string().optional(),
 }).loose();
 
 /**
  * 출결 스냅샷에서 학생별 최근 출석일(YYYY-MM-DD)을 계산한다.
- * SKIP(결석)은 출석으로 세지 않는다.
+ * skip(결석)은 출석으로 세지 않는다.
  */
 export function lastAttendanceByStudent(data: unknown): Record<string, string> {
   const latest = new Map<string, string>();
@@ -181,61 +196,43 @@ export function lastAttendanceByStudent(data: unknown): Record<string, string> {
   for (const item of data) {
     const parsed = attendanceRecordSchema.safeParse(item);
     if (!parsed.success) continue;
-    if (parsed.data.type?.toUpperCase() === "SKIP") continue;
-    const compact = String(parsed.data.date);
-    if (!/^\d{8}$/.test(compact)) continue;
-    const ymd = `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}`;
-    const previous = latest.get(parsed.data.studentUuid);
-    if (!previous || ymd > previous) latest.set(parsed.data.studentUuid, ymd);
+    if (parsed.data.type === "skip") continue;
+    const previous = latest.get(parsed.data.student_id);
+    if (!previous || parsed.data.date > previous) latest.set(parsed.data.student_id, parsed.data.date);
   }
   return Object.fromEntries(latest);
 }
 
 /** 학생 상세 조회 응답 — 표시에 필요한 필드만 좁혀 통과시키고 나머지는 무시한다. */
 export const studentDetailSchema = z.object({
-  uuid: z.string(),
+  id: z.string(),
   name: z.string(),
-  profileImageUrl: z.string().nullish(),
-  isSleep: z.union([z.number().int(), z.boolean()]).nullish(),
-  groupName: z.string().nullish(),
-  groupNames: z.string().nullish(),
-  schoolGrade: idLike.nullish(),
-  schoolClass: z.string().nullish(),
-  schoolNumber: idLike.nullish(),
-  primaryContact: z.string().nullish(),
-  secondContact: z.string().nullish(),
-  thirdContact: z.string().nullish(),
-  extraPhone: z.string().nullish(),
-  extraBirthday: z.string().nullish(),
-  extraGender: z.string().nullish(),
-  extraSchool: z.string().nullish(),
-  extraGrade: idLike.nullish(),
-  extraAddress: z.string().nullish(),
-  extraInDate: z.string().nullish(),
-  extraOutDate: z.string().nullish(),
+  is_resting: z.boolean().optional(),
+  group_names: z.array(z.string()).default([]),
+  school_grade: z.number().int().nullish(),
+  school_class: z.string().nullish(),
+  school_number: z.number().int().nullish(),
+  birthday: z.string().nullish(),
+  school_name: z.string().nullish(),
+  gender: z.string().nullish(),
+  phone: z.string().nullish(),
+  address: z.string().nullish(),
+  enrolled_date: z.string().nullish(),
+  left_date: z.string().nullish(),
   memo: z.string().nullish(),
-  createdAt: z.string().nullish(),
-  updatedAt: z.string().nullish(),
+  contacts: z.array(z.object({
+    id: z.string(),
+    name: z.string().nullish(),
+    phone: z.string().nullish(),
+  }).loose()).default([]),
 }).loose();
 export type StudentDetail = z.infer<typeof studentDetailSchema>;
 
-/**
- * 연락처 문자열을 파싱한다. upstream은 연락처를 "id:이름:전화번호" 형태의
- * 한 줄로 돌려준다 (student_detail_view의 primary/second/third_contact).
- */
-export function parseContact(value: string | null | undefined): { name: string; phone: string } | null {
-  if (!value) return null;
-  const parts = value.split(":");
-  if (parts.length >= 3) return { name: parts[1] || "", phone: parts[2] || "" };
-  if (parts.length === 2) return { name: parts[0] || "", phone: parts[1] || "" };
-  return { name: "", phone: value };
-}
-
 /** 그룹 목록 스냅샷 항목. */
 export const groupRowSchema = z.object({
-  _id: z.union([z.number().int(), z.string()]),
+  id: z.string(),
   name: z.string(),
-  studentCount: z.number().int().optional(),
+  student_count: z.number().int().optional(),
 }).loose();
 export type GroupRow = z.infer<typeof groupRowSchema>;
 

@@ -2,8 +2,8 @@ import type BetterSqlite3 from "better-sqlite3";
 
 type SqliteDb = BetterSqlite3.Database;
 
-/** 원장 토큰 암호문을 담는 테이블은 뷰어에서 완전히 숨긴다. */
-const HIDDEN_TABLES = new Set(["sessions"]);
+/** 원장 세션·API 키 암호문을 담는 테이블은 뷰어에서 완전히 숨긴다. */
+const HIDDEN_TABLES = new Set(["sessions", "api_connections"]);
 
 /** drizzle 마이그레이션 기록처럼 `__`로 시작하는 내부 테이블은 숨긴다. */
 function isHiddenTable(name: string) {

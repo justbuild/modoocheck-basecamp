@@ -17,7 +17,7 @@ export function StudentsTable({
   students: StudentRow[];
   lastAttendance: Record<string, string>;
 }) {
-  const [selected, setSelected] = useState<{ uuid: string; name: string } | null>(null);
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
 
   return (
     <div className="overflow-x-auto">
@@ -33,12 +33,12 @@ export function StudentsTable({
         </thead>
         <tbody>
           {students.map((student) => {
-            const tail = contactTail(student.primaryContactPhone);
+            const tail = contactTail(student.primary_contact_phone);
             return (
-              <tr key={student.uuid} className={`border-b last:border-0 transition-colors ${selected?.uuid === student.uuid ? "bg-muted/50" : "hover:bg-muted/40"}`}>
+              <tr key={student.id} className={`border-b last:border-0 transition-colors ${selected?.id === student.id ? "bg-muted/50" : "hover:bg-muted/40"}`}>
                 <td className="py-2.5 pr-4">
-                  {student.groupNames || student.groupName
-                    ? (student.groupNames || student.groupName || "").split(",").map((groupName) => groupName.trim()).filter(Boolean).map((groupName) => (
+                  {student.group_names.length > 0
+                    ? student.group_names.map((groupName) => (
                         <Badge key={groupName} variant="secondary" className="mr-1">{groupName}</Badge>
                       ))
                     : <span className="text-muted-foreground">미지정</span>}
@@ -46,7 +46,7 @@ export function StudentsTable({
                 <td className="py-2.5 pr-4 font-medium">
                   <button
                     type="button"
-                    onClick={() => setSelected({ uuid: student.uuid, name: student.name })}
+                    onClick={() => setSelected({ id: student.id, name: student.name })}
                     className="rounded-sm text-left font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                     aria-label={`${student.name} 상세정보 열기`}
                   >
@@ -54,15 +54,15 @@ export function StudentsTable({
                   </button>
                 </td>
                 <td className="py-2.5 pr-4 tabular-nums">{tail ?? "—"}</td>
-                <td className="py-2.5 pr-4 tabular-nums">{formatYmdDot(lastAttendance[student.uuid]) ?? "—"}</td>
-                <td className="py-2.5 tabular-nums">{formatYmdDot(ymdFromDateTime(student.createdAt)) ?? "—"}</td>
+                <td className="py-2.5 pr-4 tabular-nums">{formatYmdDot(lastAttendance[student.id]) ?? "—"}</td>
+                <td className="py-2.5 tabular-nums">{formatYmdDot(ymdFromDateTime(student.created_at)) ?? "—"}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
       {selected && (
-        <StudentDetailPanel key={selected.uuid} uuid={selected.uuid} name={selected.name} onClose={() => setSelected(null)} />
+        <StudentDetailPanel key={selected.id} id={selected.id} name={selected.name} onClose={() => setSelected(null)} />
       )}
     </div>
   );

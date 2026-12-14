@@ -1,28 +1,36 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { AgentApiError } from "./agent-api";
-import { UpstreamApiError } from "./upstream";
+import { ConnectionError } from "./connection";
+import { KeyAdminError } from "./key-admin";
+import { OpenApiError } from "./open-api";
+import { describeOpenApiError } from "./open-api-messages";
 
+/**
+ * 오류를 화면이 쓰는 한 가지 모양으로 바꾼다: { error: { code, cause, resolution } }.
+ * code는 프로그램 판단용, cause(무엇이 잘못됐는지)와 resolution(어떻게 하면 되는지)은 표시용이다.
+ */
 export function apiError(error: unknown) {
-  if (error instanceof UpstreamApiError) {
-    // 서버 무응답(연결 실패·이상 응답)은 사용자 잘못이 아니므로 재시도 안내를 구분해 보여준다.
-    const outage = error.code === "UPSTREAM_UNAVAILABLE" || error.code === "UPSTREAM_MALFORMED";
+  if (error instanceof OpenApiError) {
+    const guide = describeOpenApiError(error);
     return NextResponse.json({
-      error: {
-        code: error.code,
-        cause: error.message,
-        resolution: outage
-          ? "모두출첵 서버가 일시적으로 불안정할 수 있어요. 1~2분 뒤 다시 시도하고, 계속되면 모두출첵 고객센터에 문의해 주세요."
-          : "입력값과 모두출첵 연결 상태를 확인한 뒤 다시 시도하세요.",
-      },
+      error: { code: error.code, cause: guide.cause, resolution: guide.resolution, request_id: error.requestId },
     }, { status: error.status });
   }
-  if (error instanceof AgentApiError) {
+  if (error instanceof ConnectionError) {
+    return NextResponse.json({
+      error: { code: error.code, cause: error.message, resolution: error.resolution },
+    }, { status: error.status });
+  }
+  if (error instanceof KeyAdminError) {
+    // 원장 로그인 세션이 끝났으면(401) 다시 로그인해야 연결을 관리할 수 있다.
+    if (error.status === 401) return unauthorized();
     return NextResponse.json({
       error: {
         code: error.code,
         cause: error.message,
-        resolution: error.resolution || "연결 상태와 입력값을 확인한 뒤 다시 시도하세요.",
+        resolution: error.status >= 500
+          ? "모두출첵 서버가 일시적으로 불안정할 수 있어요. 1~2분 뒤 다시 시도하고, 계속되면 모두출첵 고객센터(1522-5532)에 문의해 주세요."
+          : "내용을 확인한 뒤 다시 시도해 주세요.",
       },
     }, { status: error.status });
   }

@@ -3,11 +3,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { requireApiKey } from "./connection";
 import { getDb } from "@/db";
 import { officialSnapshots } from "@/db/schema";
 import { officialOperation, resolveOperationPath, type OfficialOperationId } from "./official-catalog";
+import { callOpenApi } from "./open-api";
 import { audit, type OwnerSession } from "./session";
-import { callUpstream } from "./upstream";
 
 const requestInputSchema = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
@@ -26,10 +27,10 @@ export type OfficialRunView = {
 };
 
 /**
- * 원장이 Basecamp 화면에서 직접 실행하는 공식 데이터 작업.
- * 원장 본인의 조작이므로 승인 절차 없이 원장 세션 토큰으로 upstream을 바로 부른다.
+ * Basecamp 화면이 실행하는 공식 데이터 작업. 원장이 연결한 API 키로 모두출첵 Open API를 부른다.
  * 조회(READ)는 결과를 화면 표시용 스냅샷으로 저장한다.
- * 실패는 UpstreamApiError로 던져지고 BFF가 오류 응답으로 변환한다.
+ * 실패는 OpenApiError(모두출첵이 거절) 또는 ConnectionError(아직 연결 전)로 던져지고
+ * BFF가 오류 응답으로 변환한다.
  */
 export async function runOfficialOperation(
   session: OwnerSession,
@@ -39,7 +40,7 @@ export async function runOfficialOperation(
   const operation = officialOperation(operationId);
   const request = requestInputSchema.parse(input);
   const executionId = randomUUID();
-  const data = await callUpstream(session.ownerToken, {
+  const { data } = await callOpenApi(requireApiKey(session.account), {
     method: operation.method,
     path: resolveOperationPath(operation.path, request.params),
     query: request.query as Record<string, unknown> | undefined,
@@ -48,7 +49,7 @@ export async function runOfficialOperation(
   if (operation.kind === "READ" && operation.snapshotKey) {
     saveSnapshot(session.account, operation.snapshotKey, executionId, data);
   }
-  audit("OFFICIAL_DIRECT_EXECUTED", session.account, executionId, {
+  audit("OFFICIAL_EXECUTED", session.account, executionId, {
     operation: operationId,
     kind: operation.kind,
   });

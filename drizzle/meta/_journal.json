@@ -36,6 +36,20 @@
       "when": 1788881754410,
       "tag": "0004_careless_black_widow",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797251031173,
+      "tag": "0005_flowery_true_believers",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797251031532,
+      "tag": "0006_lame_whiplash",
+      "breakpoints": true
     }
   ]
 }

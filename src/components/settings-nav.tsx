@@ -6,7 +6,7 @@ import { Database, Info, KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sections = [
-  { href: "/settings/connect", label: "AI 에이전트 등록", icon: KeyRound },
+  { href: "/settings/connect", label: "모두출첵 연결", icon: KeyRound },
   { href: "/settings/db", label: "데이터 조회", icon: Database },
   { href: "/settings/system", label: "시스템 정보", icon: Info },
 ];
